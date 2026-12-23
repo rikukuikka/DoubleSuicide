@@ -932,6 +932,9 @@ SPAWN_WAVE:
     LD      HL, BULLETS
     LD      B, BULLET_SIZE * 2
 .clrp:XOR   A : LD (HL), A : INC HL : DJNZ .clrp
+    LD      HL, SPLIT_BULLETS
+    LD      B, BULLET_SIZE * 2
+.clrs:XOR   A : LD (HL), A : INC HL : DJNZ .clrs
     ; Make sure the music is playing (don't reset the position in the track)
     LD      A, 1 : LD (MUSIC_ON), A
 

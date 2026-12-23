@@ -1,5 +1,5 @@
 ; =============================================================================
-; powerup.asm — Power-ups: shield, coin and bomb
+; powerup.asm — Power-ups: shield, coin, bomb and split laser
 ; =============================================================================
 ; A power-up is drawn with a 2x2 block of 8x8 background tiles (16x16 px,
 ; the size of a corridor and of the sprites), not with a sprite: in Screen 2
@@ -32,6 +32,9 @@
 ;   PWR_T_BOMB    destroys every enemy on the field (Wizard included, and
 ;                 all enemy bullets), 100 points each to the player who picks
 ;                 it up, and flashes the background white (DRAW_FLASH)
+;   PWR_T_LASER   split laser for LASER_TIME ticks: the player's shots are
+;                 green and split in two at the first junction
+;                 (BULLET_SPLIT, bullet.asm)
 ;
 ; Shield: SHIELD_ON stays on, with no time limit, until the player is hit.
 ; The first enemy contact (CHECK_PLAYER_DEATH, player.asm) or enemy/tank/
@@ -72,6 +75,8 @@ P1_SHIELD       EQU 0xC0C0      ; 0 = no shield, SHIELD_ON = on, 1-SHIELD_BREAK_
 P2_SHIELD       EQU 0xC0C1      ;   hit, ticks left until it's gone (still protects)
 PWR_TYPE        EQU 0xC0C2      ; PWR_T_* of the power-up on the field
 FLASH_TIMER     EQU 0xC0C3      ; frames left of the bomb's background flash (DRAW_FLASH)
+P1_LASER        EQU 0xC0C4      ; 2 bytes: split laser ticks left (0 = none)
+P2_LASER        EQU 0xC0C6      ; 2 bytes
 
 ; Bomb flash: frames, and the backdrop colors (VDP R#7; the floor's
 ; background color 0 is transparent and shows the backdrop)
@@ -91,6 +96,9 @@ BACKDROP_FLASH      EQU 0x0F    ; white
 PWR_T_SHIELD        EQU 0
 PWR_T_COIN          EQU 1
 PWR_T_BOMB          EQU 2
+PWR_T_LASER         EQU 3
+
+LASER_TIME          EQU 1200    ; split laser lasts 20 s
 
 PWR_COIN_POINTS     EQU 10      ; (fixed in ADD_SCORE_10_P1/P2, hud.asm)
 
@@ -106,9 +114,10 @@ PWR_NUM_TYPES = PWR_NUM_TYPES + 1
     ENDM
 
 PWR_TYPE_TABLE:                             ; weight  (chance with total 100)
-    PWR_TYPE_ENTRY 20, PWR_SHIELD_PATS      ; PWR_T_SHIELD  20 %
-    PWR_TYPE_ENTRY 70, PWR_COIN_PATS        ; PWR_T_COIN    70 %
+    PWR_TYPE_ENTRY 15, PWR_SHIELD_PATS      ; PWR_T_SHIELD  15 %
+    PWR_TYPE_ENTRY 60, PWR_COIN_PATS        ; PWR_T_COIN    60 %
     PWR_TYPE_ENTRY 10, PWR_BOMB_PATS        ; PWR_T_BOMB    10 %
+    PWR_TYPE_ENTRY 15, PWR_SPLIT_LASER_PATS ; PWR_T_LASER   15 %
 
     ASSERT  PWR_WEIGHT_TOTAL >= 1 && PWR_WEIGHT_TOTAL <= 255
     ASSERT  PWR_TILE_BASE + 4*PWR_NUM_TYPES <= 256
@@ -131,6 +140,9 @@ INIT_POWERUPS:
     LD      (P1_SHIELD), A
     LD      (P2_SHIELD), A
     LD      (FLASH_TIMER), A
+    LD      HL, 0
+    LD      (P1_LASER), HL
+    LD      (P2_LASER), HL
     LD      HL, PWR_FIRST_DELAY
     LD      (PWR_TIMER), HL
     RET
@@ -191,6 +203,13 @@ UPDATE_POWERUPS:
     ; Shield break timers (SHIELD_ON doesn't count down)
     LD      HL, P1_SHIELD : CALL SHIELD_TICK
     LD      HL, P2_SHIELD : CALL SHIELD_TICK
+    ; Split laser timers
+    LD      HL, (P1_LASER) : LD A, H : OR L : JR Z, .l1
+    DEC     HL : LD (P1_LASER), HL
+.l1:
+    LD      HL, (P2_LASER) : LD A, H : OR L : JR Z, .l2
+    DEC     HL : LD (P2_LASER), HL
+.l2:
     LD      A, (PWR_ACTIVE) : OR A : JR NZ, .on_field
 
     ; --- Nothing on the field: spawn delay ---
@@ -244,9 +263,18 @@ PWR_APPLY:
     LD      A, (PWR_TYPE)
     CP      PWR_T_COIN : JR Z, .coin
     CP      PWR_T_BOMB : JR Z, PWR_BOMB
+    CP      PWR_T_LASER : JR Z, .laser
     ; PWR_T_SHIELD
     LD      HL, P1_SHIELD : LD D, 0 : ADD HL, DE    ; P2_SHIELD follows P1_SHIELD
     LD      (HL), SHIELD_ON
+    JP      SFX_POWERUP
+.laser:
+    LD      HL, LASER_TIME
+    LD      A, E : OR A : JR NZ, .laser_p2
+    LD      (P1_LASER), HL
+    JP      SFX_POWERUP
+.laser_p2:
+    LD      (P2_LASER), HL
     JP      SFX_POWERUP
 .coin:
     LD      A, E : OR A : JR NZ, .coin_p2

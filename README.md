@@ -52,9 +52,10 @@ openmsx -machine C-BIOS_MSX1 -cart build/DoubleSuicide.rom -joytype1 keys
 - **Game over screen** — a 144x52 px image loaded into bank 1, shown once all players have died; releasing the fire button returns to the title screen
 - **Wave system** — a new wave spawns once all enemies are destroyed, with a 1.5s delay in between
 - **HUD** — 5-digit score (BCD, 0-99999, stops at 99999; 100 per kill, 10 per coin), lives, color-coded player icons and the radar on the bottom row
-- **Power-ups** — a 16x16 icon made of a 2x2 block of background tiles (4 tiles per type from tile 45, drawn in TinySprite, see [Power-up icons](#power-up-icons); tiles get a color pair per pixel row, so they're more colorful than a sprite and don't count against the sprite-per-scanline limit). One is on the field at a time: it appears 10 s into the game and then 8-16.5 s after the previous one was taken or vanished, at a random tile-aligned spot where all four tiles are floor (it fills a 2-tile corridor, so a player walking along it covers it exactly; never in a portal opening), at least 32 px from the players; it stays 10 s, blinking for the last 2 s. Its type is rolled by weight from `PWR_TYPE_TABLE` in `powerup.asm` (a type's chance = its weight / the sum of the weights; currently coin 70, shield 20, bomb 10). Timings are EQUs at the top of `powerup.asm`
+- **Power-ups** — a 16x16 icon made of a 2x2 block of background tiles (4 tiles per type from tile 45, drawn in TinySprite, see [Power-up icons](#power-up-icons); tiles get a color pair per pixel row, so they're more colorful than a sprite and don't count against the sprite-per-scanline limit). One is on the field at a time: it appears 10 s into the game and then 8-16.5 s after the previous one was taken or vanished, at a random tile-aligned spot where all four tiles are floor (it fills a 2-tile corridor, so a player walking along it covers it exactly; never in a portal opening), at least 32 px from the players; it stays 10 s, blinking for the last 2 s. Its type is rolled by weight from `PWR_TYPE_TABLE` in `powerup.asm` (a type's chance = its weight / the sum of the weights; currently coin 60, shield 15, laser 15, bomb 10). Timings are EQUs at the top of `powerup.asm`
   - **Coin** (tiles 49-52) — 10 points to the player who picks it up, coin sound
   - **Bomb** (tiles 53-56) — destroys every enemy on the field (the Wizard too, so a boss level ends) and all enemy bullets, 100 points per enemy to the player who picks it up, explosion sound; the black background flashes white twice (the backdrop color, VDP R#7, which the floor's transparent background shows; HUD and power-up tiles stay black)
+  - **Split laser** (tiles 57-60) — for 20 s the player's shots are green and split in two at the first junction ahead (an opening sideways, read from NAVMAP): with one side open the split shot goes that way and the original keeps going; with both sides open they go one each way (`BULLET_SPLIT` in `bullet.asm`). A shot fired at a junction doesn't split on the spot, and each shot splits once. The split shots are a second bullet per player (`SPLIT_BULLETS`, sprites `SPR_SBULLETS`)
   - **Shield** (tiles 45-48) — stays on until something hits the player: the first enemy contact or enemy/tank/Wizard bullet is absorbed (tank-hit clang), after which the shield still protects for 2 s and then disappears. The player sprite flashes white slowly while the shield is on and fast during those last 2 s; picking up another shield restores it
 
 ## File structure
@@ -73,7 +74,7 @@ openmsx -machine C-BIOS_MSX1 -cart build/DoubleSuicide.rom -joytype1 keys
 | `enemy_ghost.asm` | Ghost: sprite data, spawning, row/column visibility, animated drawing |
 | `bullet.asm`    | Player bullets, collision with enemies, scoring              |
 | `boss.asm`      | Wizard boss: sprites, movement, teleport, shooting, its own bullet |
-| `powerup.asm`   | Power-ups (shield, coin, bomb): weighted type table and roll, tile icons, spawn spot search, pickup effects, shield timers and sprite flashing, DRAW_POWERUP |
+| `powerup.asm`   | Power-ups (shield, coin, bomb, split laser): weighted type table and roll, tile icons, spawn spot search, pickup effects, shield timers and sprite flashing, DRAW_POWERUP |
 | `sound.asm`     | Sound interface (INIT_SOUND, UPDATE_SOUND, SFX_*, STOP_SOUND), includes the Arkos player (the song and effects are included by `main.asm`, in page 2) |
 | `hud.asm`       | Digit tiles, score, lives display, radar border tiles         |
 | `title.asm`     | Title screen, logo, 1P/2P selection                             |
@@ -190,7 +191,7 @@ A tile row (8 pixels) can only have two colors, foreground and background.
 Unset pixels are black, so each 8-pixel row of each quarter may use one color
 plus black, or two colors that fill all 8 pixels. The script stops with the
 icon name, row and colors if a drawing breaks this. The current file has the
-shield, coin and bomb (in use) and split laser (not used yet).
+shield, coin, bomb and split laser, all in use.
 
 To make a drawing a new power-up type, add it to `PWR_TYPE_TABLE` in
 `powerup.asm` with a weight (it gets the next four tiles), give it the next
@@ -231,13 +232,14 @@ instead of the same one staying invisible.
 |----------|----------|--------------------------------|
 | 0-1      | `SPR_PLAYERS`    | Players (P1, P2)              |
 | 2-3      | `SPR_PBULLETS`   | Player bullets              |
-| 4-9      | `SPR_EBULLETS`   | Enemy bullets (1 per ENEMIES slot) |
-| 10-11    | `SPR_TBULLETS`   | Tank bullets            |
-| 12-14    | `SPR_WIZARD`     | Wizard: its own bullet + front layer + back layer |
-| 15-20    | `SPR_ENEMIES`    | Enemies (Robot/Tank/Ghost/Wizard slot, ENEMIES table) — the Wizard itself is drawn via `SPR_WIZARD` |
-| 21-22    | `SPR_EXPLOSIONS` | Explosions                    |
-| 23-28    | `SPR_RADAR`      | Radar dots (1 per ENEMIES slot) |
-| 29-31    | —                | Free                        |
+| 4-5      | `SPR_SBULLETS`   | Split laser bullets (1 per player) |
+| 6-11     | `SPR_EBULLETS`   | Enemy bullets (1 per ENEMIES slot) |
+| 12-13    | `SPR_TBULLETS`   | Tank bullets            |
+| 14-16    | `SPR_WIZARD`     | Wizard: its own bullet + front layer + back layer |
+| 17-22    | `SPR_ENEMIES`    | Enemies (Robot/Tank/Ghost/Wizard slot, ENEMIES table) — the Wizard itself is drawn via `SPR_WIZARD` |
+| 23-24    | `SPR_EXPLOSIONS` | Explosions                    |
+| 25-30    | `SPR_RADAR`      | Radar dots (1 per ENEMIES slot) |
+| 31       | —                | Free                        |
 
 ### RAM map (0xC000+)
 
@@ -252,7 +254,7 @@ instead of the same one staying invisible.
 | C00F          | WAVE_TIMER       | Delay between waves                |
 | C010-C03F     | ENEMIES          | 6 enemies x 8 bytes (Robot/Tank/Ghost/Wizard, type in IX+3, speed in IX+5, shoot cooldown in IX+7) |
 | C040-C041     | RAND_SEED        | 16-bit LFSR seed                    |
-| C050-C05F     | BULLETS          | 2 player bullets x 8 bytes (X, Y, direction, owner, active, fire cooldown) |
+| C050-C05F     | BULLETS          | 2 player bullets x 8 bytes (X, Y, direction, owner, active, fire cooldown, split state, color) |
 | C060          | MUSIC_ON         | 1 = UPDATE_SOUND plays the Arkos player, 0 = stopped (game over) |
 | C061-C062     | —                | Free (old sound effect counters)       |
 | C070-C073     | P1_SCORE_H … P2_SCORE_L | Player scores: thousands/hundreds and tens/ones (BCD) |
@@ -280,6 +282,8 @@ instead of the same one staying invisible.
 | C0C0-C0C1     | P1_SHIELD, P2_SHIELD | Shield per player: 0 = none, 0xFF = on until hit, 1-120 = hit, ticks until it's gone |
 | C0C2          | PWR_TYPE         | Type (`PWR_T_*`) of the power-up on the field |
 | C0C3          | FLASH_TIMER      | Frames left of the bomb's background flash (`DRAW_FLASH`) |
+| C0C4-C0C7     | P1_LASER, P2_LASER | Split laser ticks left per player (16-bit, 0 = none) |
+| C0C8-C0D7     | SPLIT_BULLETS    | 2 split laser bullets x 8 bytes, same layout as BULLETS |
 | C100-C3FF     | NAVMAP           | Junction point direction bitmap (768 bytes) |
 | C400-C5FF     | ARKOS_BUFFER     | Arkos ROM player variables (`PLY_AKG_ROM_Buffer`); the current song uses 152 bytes, the full player with sound effects at most 273; `sound.asm` ASSERTs it fits |
 
