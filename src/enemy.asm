@@ -835,6 +835,7 @@ CHECK_ENEMY_BULLET_PLAYER_HIT:
     LD      A, (P1_LIVES) : DEC A : LD (P1_LIVES), A
     LD      A, 1 : LD (HUD_DIRTY), A
     LD      A, 60 : LD (P1_DEAD_TMR), A
+    XOR     A : LD (P1_LASER), A           ; dying loses the split laser
     CALL    SFX_ENEMY_DIE
     JR      .ebph_done
 
@@ -857,6 +858,7 @@ CHECK_ENEMY_BULLET_PLAYER_HIT:
     LD      A, (P2_LIVES) : DEC A : LD (P2_LIVES), A
     LD      A, 1 : LD (HUD_DIRTY), A
     LD      A, 60 : LD (P2_DEAD_TMR), A
+    XOR     A : LD (P2_LASER), A           ; dying loses the split laser
     CALL    SFX_ENEMY_DIE
 .ebph_done:
     POP     HL
@@ -932,6 +934,9 @@ SPAWN_WAVE:
     LD      HL, BULLETS
     LD      B, BULLET_SIZE * 2
 .clrp:XOR   A : LD (HL), A : INC HL : DJNZ .clrp
+    LD      HL, SPLIT_BULLETS
+    LD      B, BULLET_SIZE * 2
+.clrs:XOR   A : LD (HL), A : INC HL : DJNZ .clrs
     ; Make sure the music is playing (don't reset the position in the track)
     LD      A, 1 : LD (MUSIC_ON), A
 

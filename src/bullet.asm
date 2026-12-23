@@ -8,9 +8,14 @@
 ;   offset 2: direction (DIR_*)
 ;   offset 3: owner (0=P1, 1=P2)
 ;   offset 4: active (1=yes)
-;   offset 5: fire cooldown (logic ticks left until the player may fire again)
+;   offset 5: fire cooldown (logic ticks left until the player may fire again;
+;             only used in BULLETS)
+;   offset 6: split state (split laser, BULLET_SPLIT): 0 = doesn't split,
+;             1 = splits at the next junction, 2 = fired, armed next tick
+;   offset 7: sprite color
 ;
-; One bullet per player
+; One bullet per player (BULLETS), plus one split laser bullet per player
+; (SPLIT_BULLETS) that only BULLET_SPLIT starts.
 
 BULLET_SIZE     EQU 8
 BULLET_SPEED    EQU 4
@@ -20,6 +25,8 @@ FIRE_COOLDOWN   EQU 25          ; logic ticks (60/s on PAL and NTSC) from one
                                 ; give a constant stream of bullets
 
 BULLETS         EQU 0xC050      ; 2*8=16 bytes in RAM
+SPLIT_BULLETS   EQU 0xC0C8      ; 2*8=16 bytes in RAM (0xC0C8-0xC0D7)
+LASER_BULLET_COLOR EQU 3        ; light green: a split laser shot
 
 ; Bullet sprite patterns (pattern 8 and 9)
 BULLET_PATS:
@@ -61,10 +68,13 @@ INIT_BULLETS:
     LD      B, BULLET_PATS_END - BULLET_PATS
 .pp:LD      A, (HL) : OUT (VDP_DATA), A : INC HL : DJNZ .pp
 
-    ; Clear both bullets
+    ; Clear both bullets and both split bullets
     LD      HL, BULLETS
     LD      B, BULLET_SIZE * 2
 .clr:XOR    A : LD (HL), A : INC HL : DJNZ .clr
+    LD      HL, SPLIT_BULLETS
+    LD      B, BULLET_SIZE * 2
+.clr2:XOR   A : LD (HL), A : INC HL : DJNZ .clr2
 
     RET
 
@@ -112,6 +122,16 @@ TRY_FIRE:
     LD      A, B : LD (HL), A          ; owner
     INC     HL
     LD      A, 1 : LD (HL), A          ; active = 1
+    INC     HL                         ; offset 5: cooldown, already set
+    INC     HL
+    ; Split laser: offset 6 = 2 (splits at the first junction), green color
+    CALL    LASER_ON                    ; Z = no laser (B = owner)
+    LD      A, 0 : LD C, BULLET_COLOR : JR Z, .no_laser
+    LD      A, 2 : LD C, LASER_BULLET_COLOR
+.no_laser:
+    LD      (HL), A                     ; offset 6: split state
+    INC     HL
+    LD      (HL), C                     ; offset 7: color
     CALL    SFX_SHOOT
     RET
 .cooling:
@@ -171,6 +191,9 @@ UPDATE_BULLET:
     ADD     A, 8 : LD C, A                       ; C = Y + 8
     CALL    IS_WALL
     JR      NZ, .deactivate
+
+    ; Split laser: split at the first junction
+    CALL    BULLET_SPLIT
 
     ; Check for collision with enemies
     CALL    CHECK_BULLET_HIT
@@ -305,9 +328,12 @@ UPDATE_BULLETS:
     LD      B, 1 : CALL TRY_FIRE
 .no_p2_fire:
 
-    ; Move the bullets
+    ; Move the bullets (the split bullets too: UPDATE_BULLET doesn't care
+    ; which table a bullet is in)
     LD      HL, BULLETS : CALL UPDATE_BULLET
     LD      HL, BULLETS + BULLET_SIZE : CALL UPDATE_BULLET
+    LD      HL, SPLIT_BULLETS : CALL UPDATE_BULLET
+    LD      HL, SPLIT_BULLETS + BULLET_SIZE : CALL UPDATE_BULLET
     RET
 
 .cool_down:
@@ -316,33 +342,128 @@ UPDATE_BULLETS:
     RET
 
 ; =============================================================================
-; DRAW_BULLETS — draw the bullets (sprites SPR_PBULLETS, +1)
+; DRAW_BULLETS — draw the bullets (sprites SPR_PBULLETS, +1) and the split
+; laser bullets (SPR_SBULLETS, +1)
 ; =============================================================================
 DRAW_BULLETS:
-    ; P1 bullet = sprite SPR_PBULLETS
-    LD      A, (0xC054) : OR A : JR Z, .hide_p1
-    LD      HL, VRAM_SPRITE_ATT + SPR_PBULLETS*4 : CALL VDP_SETW
-    LD      A, (0xC051) : DEC A : OUT (VDP_DATA), A  ; Y, TMS9918A: Y-1
-    LD      A, (0xC050) : OUT (VDP_DATA), A           ; X
-    LD      HL, BULLET_DIR_PAT : LD A, (0xC052) : ADD A, L : LD L, A : LD A, (HL)
-    OUT     (VDP_DATA), A                             ; pattern based on direction
-    LD      A, BULLET_COLOR : OUT (VDP_DATA), A
-    JR      .p2_bullet
-.hide_p1:
-    LD      HL, VRAM_SPRITE_ATT + SPR_PBULLETS*4 : CALL HIDE_SPRITE
-
-    ; P2 bullet = sprite SPR_PBULLETS+1
-.p2_bullet:
-    LD      A, (0xC05C) : OR A : JR Z, .hide_p2
-    LD      HL, VRAM_SPRITE_ATT + (SPR_PBULLETS+1)*4 : CALL VDP_SETW
-    LD      A, (0xC059) : DEC A : OUT (VDP_DATA), A  ; Y, TMS9918A: Y-1
-    LD      A, (0xC058) : OUT (VDP_DATA), A           ; X
-    LD      HL, BULLET_DIR_PAT : LD A, (0xC05A) : ADD A, L : LD L, A : LD A, (HL)
-    OUT     (VDP_DATA), A
-    LD      A, BULLET_COLOR : OUT (VDP_DATA), A
+    LD      HL, BULLETS
+    LD      DE, VRAM_SPRITE_ATT + SPR_PBULLETS*4 : CALL .one
+    LD      HL, BULLETS + BULLET_SIZE
+    LD      DE, VRAM_SPRITE_ATT + (SPR_PBULLETS+1)*4 : CALL .one
+    LD      HL, SPLIT_BULLETS
+    LD      DE, VRAM_SPRITE_ATT + SPR_SBULLETS*4 : CALL .one
+    LD      HL, SPLIT_BULLETS + BULLET_SIZE
+    LD      DE, VRAM_SPRITE_ATT + (SPR_SBULLETS+1)*4
+; .one — HL = bullet, DE = its sprite attribute address
+.one:
+    PUSH    HL : POP IX
+    EX      DE, HL
+    LD      A, (IX+4) : OR A : JP Z, HIDE_SPRITE
+    CALL    VDP_SETW
+    LD      A, (IX+1) : DEC A : OUT (VDP_DATA), A  ; Y, TMS9918A: Y-1
+    LD      A, (IX+0) : OUT (VDP_DATA), A           ; X
+    LD      HL, BULLET_DIR_PAT : LD A, (IX+2) : ADD A, L : LD L, A
+    LD      A, (HL) : OUT (VDP_DATA), A             ; pattern based on direction
+    LD      A, (IX+7) : OUT (VDP_DATA), A           ; color
     RET
-.hide_p2:
-    LD      HL, VRAM_SPRITE_ATT + (SPR_PBULLETS+1)*4 : CALL HIDE_SPRITE
+
+; =============================================================================
+; LASER_ON — does player B (0 = P1, 1 = P2) have the split laser?
+; Output: Z = no. Preserves BC, DE, HL.
+; =============================================================================
+LASER_ON:
+    LD      A, B : OR A
+    LD      A, (P1_LASER) : JR Z, .got
+    LD      A, (P2_LASER)
+.got:
+    OR      A
+    RET
+
+; =============================================================================
+; BULLET_SPLIT — the split laser. HL = a bullet that has just moved and
+; isn't in a wall. A bullet with split state 1 (offset 6) splits at the first
+; junction on its way: an opening sideways, read from NAVMAP (its direction
+; bits are numbered like DIR_*, so a bit number is a direction).
+;   one side open:   a split bullet goes that way, the bullet keeps going
+;   both sides open: the bullet turns to one side, the split bullet the other
+; It is checked once per tile, when the bullet's travel coordinate is in the
+; first half of a tile; the turning bullet(s) snap to the tile there. A
+; bullet fired off the tile grid across its path (e.g. sideways from a
+; vertical corridor) never splits. State 2 (just fired) waits one tick, so a
+; bullet fired at a junction doesn't split on the spot. If the player's split
+; bullet is still flying, the bullet keeps looking for the next junction.
+; Preserves HL.
+; =============================================================================
+BULLET_SPLIT:
+    PUSH    HL : POP IX
+    LD      A, (IX+6) : OR A : RET Z            ; doesn't split
+    CP      2 : JR C, .armed
+    DEC     (IX+6)                              ; just fired: arm for next tick
+    RET
+.armed:
+    PUSH    HL
+    LD      A, (IX+2) : CP DIR_UP : JR NC, .vertical
+    ; Horizontal: Y must be on the grid, X in the first half of a tile
+    LD      A, (IX+1) : AND 7 : JP NZ, .done
+    LD      A, (IX+0) : AND 7 : CP 4 : JP NC, .done
+    LD      A, (IX+0) : AND 0xF8 : LD D, A      ; D = snapped X
+    LD      E, (IX+1)                           ; E = Y
+    LD      C, (1 << DIR_UP) | (1 << DIR_DOWN)  ; sideways = up/down
+    JR      .lookup
+.vertical:
+    LD      A, (IX+0) : AND 7 : JP NZ, .done
+    LD      A, (IX+1) : AND 7 : CP 4 : JP NC, .done
+    LD      D, (IX+0)                           ; D = X
+    LD      A, (IX+1) : AND 0xF8 : LD E, A      ; E = snapped Y
+    LD      C, (1 << DIR_RIGHT) | (1 << DIR_LEFT)
+.lookup:
+    ; HL = NAVMAP + (Y/8)*32 + X/8 = NAVMAP + Y*4 + X/8 (Y is a multiple of 8)
+    LD      L, E : LD H, 0 : ADD HL, HL : ADD HL, HL
+    LD      A, D : RRCA : RRCA : RRCA : AND 0x1F
+    ADD     A, L : LD L, A                      ; no carry: L is a multiple of 32
+    LD      A, H : ADD A, NAVMAP >> 8 : LD H, A ; (NAVMAP is 256-aligned)
+    LD      A, (HL) : AND C : JR Z, .done       ; no opening sideways
+    LD      C, A                                ; C = open sideways directions
+    ; The player's split bullet must be free
+    LD      HL, SPLIT_BULLETS
+    LD      A, (IX+3) : OR A : JR Z, .slot
+    LD      L, (SPLIT_BULLETS + BULLET_SIZE) & 0xFF
+.slot:
+    PUSH    HL : POP IY
+    LD      A, (IY+4) : OR A : JR NZ, .done     ; still flying: next junction
+    LD      (IX+6), 0                           ; splits only once
+    ; B = the split bullet's direction, the lowest open bit
+    LD      B, 0 : LD A, C
+.bit:
+    RRCA : JR C, .got_dir
+    INC     B : JR .bit
+.got_dir:
+    ; Both sides open (two bits)? Then the bullet itself turns to the other one
+    LD      A, C                                ; A = open bits
+    LD      H, B : INC H : LD L, 1              ; L = 1 << B
+.mask:
+    DEC     H : JR Z, .masked
+    SLA     L : JR .mask
+.masked:
+    XOR     L : JR Z, .spawn                    ; only one side: keep going
+    ; A = the other side's bit → its direction into the bullet
+    LD      H, 0
+.bit2:
+    RRCA : JR C, .turn
+    INC     H : JR .bit2
+.turn:
+    LD      (IX+2), H
+    LD      (IX+0), D : LD (IX+1), E            ; snap to the junction
+.spawn:
+    LD      (IY+0), D
+    LD      (IY+1), E
+    LD      (IY+2), B
+    LD      A, (IX+3) : LD (IY+3), A            ; owner
+    LD      (IY+4), 1                           ; active
+    LD      (IY+6), 0                           ; doesn't split again
+    LD      A, (IX+7) : LD (IY+7), A            ; same color
+.done:
+    POP     HL
     RET
 
 ; =============================================================================

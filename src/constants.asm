@@ -30,13 +30,14 @@ VRAM_SPRITE_PAT EQU 0x3800
 ; where no playfield sprite goes, so their place in the order doesn't matter.
 SPR_PLAYERS         EQU 0       ; 0-1   P1, P2
 SPR_PBULLETS        EQU 2       ; 2-3   player bullets
-SPR_EBULLETS        EQU 4       ; 4-9   enemy bullets (1 per ENEMIES slot)
-SPR_TBULLETS        EQU 10      ; 10-11 tank bullets
-SPR_WIZARD          EQU 12      ; 12-14 Wizard bullet, front layer, back layer
-SPR_ENEMIES         EQU 15      ; 15-20 enemies (1 per ENEMIES slot)
-SPR_EXPLOSIONS      EQU 21      ; 21-22 explosions
-SPR_RADAR           EQU 23      ; 23-28 radar dots (1 per ENEMIES slot)
-                                ; 29-31 free
+SPR_SBULLETS        EQU 4       ; 4-5   split laser bullets (1 per player)
+SPR_EBULLETS        EQU 6       ; 6-11  enemy bullets (1 per ENEMIES slot)
+SPR_TBULLETS        EQU 12      ; 12-13 tank bullets
+SPR_WIZARD          EQU 14      ; 14-16 Wizard bullet, front layer, back layer
+SPR_ENEMIES         EQU 17      ; 17-22 enemies (1 per ENEMIES slot)
+SPR_EXPLOSIONS      EQU 23      ; 23-24 explosions
+SPR_RADAR           EQU 25      ; 25-30 radar dots (1 per ENEMIES slot)
+                                ; 31    free
 
 ; Directions (= sprite pattern number)
 DIR_RIGHT   EQU 0
