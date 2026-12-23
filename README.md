@@ -52,7 +52,7 @@ openmsx -machine C-BIOS_MSX1 -cart build/DoubleSuicide.rom -joytype1 keys
 - **Game over screen** — a 144x52 px image loaded into bank 1, shown once all players have died; releasing the fire button returns to the title screen
 - **Wave system** — a new wave spawns once all enemies are destroyed, with a 1.5s delay in between
 - **HUD** — score (BCD, 100 per kill), lives, color-coded player icons and the radar on the bottom row
-- **Power-ups: shield** — a 16x16 icon made of a 2x2 block of background tiles (45-48: a heraldic shield with a gold top edge, a white half with a red cross arm and a red half with a white one; tiles get a color pair per pixel row, so they're more colorful than a sprite and don't count against the sprite-per-scanline limit). It appears 10 s into the game and then 8-16.5 s after the previous one was taken or vanished, at a random tile-aligned spot where all four tiles are floor (it fills a 2-tile corridor, so a player walking along it covers it exactly; never in a portal opening), at least 32 px from the players; it stays 10 s, blinking for the last 2 s. Walking over it gives that player a shield that stays on until something hits them: the first enemy contact or enemy/tank/Wizard bullet is absorbed (tank-hit clang), after which the shield still protects for 2 s and then disappears. The player sprite flashes white slowly while the shield is on and fast during those last 2 s. Timings are EQUs at the top of `powerup.asm`
+- **Power-ups: shield** — a 16x16 icon made of a 2x2 block of background tiles (45-48: a dark/light blue shield drawn in TinySprite, see [Power-up icons](#power-up-icons); tiles get a color pair per pixel row, so they're more colorful than a sprite and don't count against the sprite-per-scanline limit). It appears 10 s into the game and then 8-16.5 s after the previous one was taken or vanished, at a random tile-aligned spot where all four tiles are floor (it fills a 2-tile corridor, so a player walking along it covers it exactly; never in a portal opening), at least 32 px from the players; it stays 10 s, blinking for the last 2 s. Walking over it gives that player a shield that stays on until something hits them: the first enemy contact or enemy/tank/Wizard bullet is absorbed (tank-hit clang), after which the shield still protects for 2 s and then disappears. The player sprite flashes white slowly while the shield is on and fast during those last 2 s. Timings are EQUs at the top of `powerup.asm`
 
 ## File structure
 
@@ -76,12 +76,14 @@ openmsx -machine C-BIOS_MSX1 -cart build/DoubleSuicide.rom -joytype1 keys
 | `title.asm`     | Title screen, logo, 1P/2P selection                             |
 | `gameover.asm`  | Game over screen, CHECK_GAME_OVER, image tile data (bank 1)     |
 | `arkos/`        | Arkos Tracker 3 AKG player + sound effect player, **generated** by `make arkos` from `third_party/arkos/` — don't edit |
+| `powerup_tiles.asm` | Power-up icon tiles, **generated** by `make tiles` from `art/powerups.txt` — don't edit |
 | `music/`        | `song.asm` (AKG song), `sfx.asm` (sound effects) and their Player Configuration files |
 
 Outside `src/`: `third_party/arkos/` holds the original (RASM syntax) player
 sources from the [Arkos Tracker 3 repository](https://bitbucket.org/JulienNevo/arkostracker3)
 (`hardware/cpc/playerAkg/sources`, MIT license), and `tools/rasm2sjasm.py`
 converts them (and exported Player Configuration files) to sjasmplus syntax.
+`art/powerups.txt` holds the power-up icon drawings (see [Power-up icons](#power-up-icons)).
 
 ## Music and sound effects
 
@@ -170,6 +172,21 @@ its channel while it plays.
 Copy `PlayerAkg.asm` and `PlayerAkg_SoundEffects.asm` from the Arkos Tracker
 sources (`hardware/cpc/playerAkg/sources`) to `third_party/arkos/` and run
 `make arkos` to regenerate `src/arkos/`.
+
+## Power-up icons
+
+The icons are drawn in [TinySprite](https://msx.jannone.org/tinysprite/tinysprite.html)
+as 16x16 sprites and pasted into `art/powerups.txt` as exported (one
+`; --- Name` header per icon, then a `; color N` section of 32 bytes per
+color). `make tiles` runs `tools/tinysprite2tiles.py`, which turns each icon
+into four 8x8 Screen 2 tiles (TL, TR, BL, BR) in `src/powerup_tiles.asm`,
+labelled `PWR_<NAME>_PATS`, `PWR_<NAME>_COLS` and `PWR_<NAME>_END`.
+
+A tile row (8 pixels) can only have two colors, foreground and background.
+Unset pixels are black, so each 8-pixel row of each quarter may use one color
+plus black, or two colors that fill all 8 pixels. The script stops with the
+icon name, row and colors if a drawing breaks this. The current file has the
+shield (in use), coin, bomb and split laser (not used yet).
 
 ## Technical details
 
