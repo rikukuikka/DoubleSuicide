@@ -74,6 +74,7 @@ MAINLOOP:
     ; All VDP writes happen right after vblank
     CALL    DRAW_PLAYERS
     CALL    DRAW_POWERUP          ; power-up tiles (name table), only when they change
+    CALL    DRAW_FLASH            ; the bomb's background flash (VDP R#7)
     CALL    DRAW_ENEMIES
     CALL    DRAW_BULLETS
     CALL    DRAW_ENEMY_BULLETS
