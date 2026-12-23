@@ -10,6 +10,7 @@ SoundEffects:
     dw SoundEffects_Explosion      ; Sound effect 2 (SFX_NUM_EXPLOSION).
     dw SoundEffects_TankHit        ; Sound effect 3 (SFX_NUM_TANK_HIT).
     dw SoundEffects_PowerUp        ; Sound effect 4 (SFX_NUM_POWERUP).
+    dw SoundEffects_Coin           ; Sound effect 5 (SFX_NUM_COIN).
 
 ; Sound effect 1: shot. Tone, volume 13, period rising 62 -> 182 (pitch falls).
 SoundEffects_Shoot:
@@ -137,4 +138,46 @@ SoundEffects_PowerUp:
     dw 53                         ; Software period.
     db 21                         ; Soft only. Volume: 5.
     dw 53                         ; Software period.
+    db 4                           ; End of the sound effect.
+
+; Sound effect 5: coin. Two quick notes, B5 then E6 (the classic coin
+; pickup), the second one ringing out 15 -> 3.
+SoundEffects_Coin:
+    db 0                           ; Speed.
+    db 57                         ; Soft only. Volume: 14.
+    dw 113                        ; Software period.
+    db 57                         ; Soft only. Volume: 14.
+    dw 113                        ; Software period.
+    db 57                         ; Soft only. Volume: 14.
+    dw 113                        ; Software period.
+    db 57                         ; Soft only. Volume: 14.
+    dw 113                        ; Software period.
+    db 61                         ; Soft only. Volume: 15.
+    dw 85                         ; Software period.
+    db 61                         ; Soft only. Volume: 15.
+    dw 85                         ; Software period.
+    db 57                         ; Soft only. Volume: 14.
+    dw 85                         ; Software period.
+    db 53                         ; Soft only. Volume: 13.
+    dw 85                         ; Software period.
+    db 49                         ; Soft only. Volume: 12.
+    dw 85                         ; Software period.
+    db 45                         ; Soft only. Volume: 11.
+    dw 85                         ; Software period.
+    db 41                         ; Soft only. Volume: 10.
+    dw 85                         ; Software period.
+    db 37                         ; Soft only. Volume: 9.
+    dw 85                         ; Software period.
+    db 33                         ; Soft only. Volume: 8.
+    dw 85                         ; Software period.
+    db 29                         ; Soft only. Volume: 7.
+    dw 85                         ; Software period.
+    db 25                         ; Soft only. Volume: 6.
+    dw 85                         ; Software period.
+    db 21                         ; Soft only. Volume: 5.
+    dw 85                         ; Software period.
+    db 17                         ; Soft only. Volume: 4.
+    dw 85                         ; Software period.
+    db 13                         ; Soft only. Volume: 3.
+    dw 85                         ; Software period.
     db 4                           ; End of the sound effect.

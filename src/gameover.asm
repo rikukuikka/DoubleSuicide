@@ -78,6 +78,7 @@ GAME_OVER_SCREEN:
     LD      HL, .go_hdr_p1
     LD      B, 9
 .go_h1: LD  A, (HL) : OUT (VDP_DATA), A : INC HL : DJNZ .go_h1
+    LD      A, (P1_SCORE_X) : AND 0x0F : ADD A, 2 : OUT (VDP_DATA), A
     LD      A, (P1_SCORE_H)
     RRCA : RRCA : RRCA : RRCA : AND 0x0F : ADD A, 2 : OUT (VDP_DATA), A
     LD      A, (P1_SCORE_H) : AND 0x0F : ADD A, 2 : OUT (VDP_DATA), A
@@ -89,6 +90,7 @@ GAME_OVER_SCREEN:
     LD      HL, .go_hdr_p2
     LD      B, 9
 .go_h2: LD  A, (HL) : OUT (VDP_DATA), A : INC HL : DJNZ .go_h2
+    LD      A, (P2_SCORE_X) : AND 0x0F : ADD A, 2 : OUT (VDP_DATA), A
     LD      A, (P2_SCORE_H)
     RRCA : RRCA : RRCA : RRCA : AND 0x0F : ADD A, 2 : OUT (VDP_DATA), A
     LD      A, (P2_SCORE_H) : AND 0x0F : ADD A, 2 : OUT (VDP_DATA), A

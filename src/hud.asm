@@ -5,20 +5,25 @@
 ; Name table row 23 (bottom) = HUD
 ; Tiles:  0=blank(black) 1=wall 2-11=digit 0-9  12=P1 icon  13=P2 icon
 ;
-; Row 23 layout:
-;   ■ 3  0000                ■ 3  0000
-;   0 1 2 3456  7...23  24 25 26 27282930 31
+; Row 23 layout (columns):
+;   0 wall, 1-2 blank, 3 wall, 4 P1 lives, 6 P1 icon, 8-12 P1 score,
+;   13-18 radar bottom edge, 19-23 P2 score, 25 P2 icon, 27 P2 lives,
+;   28 wall, 29-30 blank, 31 wall
 
 ; Tile numbers (DIGIT_PATS is loaded starting at tile 2)
 ; 10 digits (2-11) + 2 icons (12-13) + 26 letters (14-39) + 1 door (40)
-; + radar border (41-44). Tiles 45-48 are the 2x2 power-up icon (powerup.asm).
+; + radar border (41-44). Tiles 45+ are the 2x2 power-up icons,
+; 4 per type (powerup.asm).
 OVI_TILE    EQU 40
 
 ; RAM
+; Score = 5 BCD digits, 0-99999: X (ten thousands, low nibble only), H, L
 P1_SCORE_H  EQU 0xC070      ; BCD: thousands/hundreds
 P1_SCORE_L  EQU 0xC071      ; BCD: tens/ones
 P2_SCORE_H  EQU 0xC072
 P2_SCORE_L  EQU 0xC073
+P1_SCORE_X  EQU 0xC074      ; BCD: ten thousands (0-9)
+P2_SCORE_X  EQU 0xC075
 
 ; Digit patterns 0-9 (tiles 2-11)
 DIGIT_PATS:
@@ -113,8 +118,8 @@ INIT_HUD:
 .rc1: OUT   (VDP_DATA), A : DJNZ .rc1
     ; Reset the score
     XOR     A
-    LD      (P1_SCORE_H), A : LD (P1_SCORE_L), A
-    LD      (P2_SCORE_H), A : LD (P2_SCORE_L), A
+    LD      (P1_SCORE_H), A : LD (P1_SCORE_L), A : LD (P1_SCORE_X), A
+    LD      (P2_SCORE_H), A : LD (P2_SCORE_L), A : LD (P2_SCORE_X), A
     ; Mark dirty and draw the HUD
     LD      A, 1 : LD (HUD_DIRTY), A
     CALL    DRAW_HUD
@@ -259,7 +264,9 @@ DRAW_HUD:
     CALL    .vdp_dly : LD A, 12 : OUT (VDP_DATA), A
     ; Tile 7: blank
     CALL    .vdp_dly : XOR A : OUT (VDP_DATA), A
-    ; Tile 8-11: P1 score (4 BCD digits) — LD A,(nn) gives enough delay
+    ; Tile 8-12: P1 score (5 BCD digits) — LD A,(nn) gives enough delay
+    CALL    .vdp_dly
+    LD      A, (P1_SCORE_X) : AND 0x0F : ADD A, 2 : OUT (VDP_DATA), A
     LD      A, (P1_SCORE_H)
     RRCA : RRCA : RRCA : RRCA : AND 0x0F : ADD A, 2 : OUT (VDP_DATA), A
     NOP                         ; 24T+4T=28T >= 27T OK
@@ -268,8 +275,6 @@ DRAW_HUD:
     RRCA : RRCA : RRCA : RRCA : AND 0x0F : ADD A, 2 : OUT (VDP_DATA), A
     NOP
     LD      A, (P1_SCORE_L) : AND 0x0F : ADD A, 2 : OUT (VDP_DATA), A
-    ; Tile 12: blank
-    CALL    .vdp_dly : XOR A : OUT (VDP_DATA), A
     ; Tile 13: radar's left edge
     CALL    .vdp_dly
     LD      A, RADAR_BORDER_L : OUT (VDP_DATA), A
@@ -280,9 +285,9 @@ DRAW_HUD:
     ; Tile 18: radar's right edge
     CALL    .vdp_dly
     LD      A, RADAR_BORDER_R : OUT (VDP_DATA), A
-    ; Tile 19: blank
-    CALL    .vdp_dly : XOR A : OUT (VDP_DATA), A
-    ; Tile 20-23: P2 score
+    ; Tile 19-23: P2 score (5 BCD digits)
+    CALL    .vdp_dly
+    LD      A, (P2_SCORE_X) : AND 0x0F : ADD A, 2 : OUT (VDP_DATA), A
     LD      A, (P2_SCORE_H)
     RRCA : RRCA : RRCA : RRCA : AND 0x0F : ADD A, 2 : OUT (VDP_DATA), A
     NOP
@@ -315,23 +320,39 @@ DRAW_HUD:
     RET
 
 ; =============================================================================
-; ADD_SCORE_P1 — add 100 points for P1 (BCD)
+; Scoring. ADD_SCORE_P1/P2 add 100 points (an enemy), ADD_SCORE_10_P1/P2
+; add 10 (a coin). All preserve BC, DE, HL.
 ; =============================================================================
 ADD_SCORE_P1:
-    LD      A, (P1_SCORE_H)
-    ADD     A, 0x01
-    DAA
-    LD      (P1_SCORE_H), A
-    LD      A, 1 : LD (HUD_DIRTY), A
-    RET
+    PUSH    BC : LD BC, 0x0001 : JR ADD_POINTS_P1      ; B = +L, C = +H
+ADD_SCORE_10_P1:
+    PUSH    BC : LD BC, 0x1000
+ADD_POINTS_P1:
+    PUSH    DE : PUSH HL
+    LD      HL, P1_SCORE_H : LD DE, P1_SCORE_X
+    JR      ADD_POINTS
 
-; =============================================================================
-; ADD_SCORE_P2 — add 100 points for P2
-; =============================================================================
 ADD_SCORE_P2:
-    LD      A, (P2_SCORE_H)
-    ADD     A, 0x01
-    DAA
-    LD      (P2_SCORE_H), A
+    PUSH    BC : LD BC, 0x0001 : JR ADD_POINTS_P2
+ADD_SCORE_10_P2:
+    PUSH    BC : LD BC, 0x1000
+ADD_POINTS_P2:
+    PUSH    DE : PUSH HL
+    LD      HL, P2_SCORE_H : LD DE, P2_SCORE_X
+
+; ADD_POINTS — HL = score H byte (L follows it), DE = score X byte,
+; B = BCD to add to L, C = BCD to add to H. Stops at 99999.
+; Pops HL, DE and BC pushed by the entry points above.
+ADD_POINTS:
+    INC     HL
+    LD      A, (HL) : ADD A, B : DAA : LD (HL), A   ; tens/ones
+    DEC     HL
+    LD      A, (HL) : ADC A, C : DAA : LD (HL), A   ; thousands/hundreds
+    LD      A, (DE) : ADC A, 0 : DAA : LD (DE), A   ; ten thousands
+    CP      0x10 : JR C, .ok
+    LD      A, 0x09 : LD (DE), A                    ; over 99999: stay at 99999
+    LD      A, 0x99 : LD (HL), A : INC HL : LD (HL), A
+.ok:
     LD      A, 1 : LD (HUD_DIRTY), A
+    POP     HL : POP DE : POP BC
     RET
