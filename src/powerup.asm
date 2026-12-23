@@ -1,5 +1,5 @@
 ; =============================================================================
-; powerup.asm — Power-ups: shield, coin, bomb and split laser
+; powerup.asm — Power-ups: shield, coin, bomb, split laser and shoe
 ; =============================================================================
 ; A power-up is drawn with a 2x2 block of 8x8 background tiles (16x16 px,
 ; the size of a corridor and of the sprites), not with a sprite: in Screen 2
@@ -35,6 +35,8 @@
 ;   PWR_T_LASER   split laser until the player dies: the player's shots are
 ;                 green and split in two at the first junction
 ;                 (BULLET_SPLIT, bullet.asm)
+;   PWR_T_SHOE    the player moves at SHOE_SPEED instead of SPEED until they
+;                 die (P1_SPEED/P2_SPEED, read by UPDATE_PLAYERS)
 ;
 ; Shield: SHIELD_ON stays on, with no time limit, until the player is hit.
 ; The first enemy contact (CHECK_PLAYER_DEATH, player.asm) or enemy/tank/
@@ -77,6 +79,8 @@ PWR_TYPE        EQU 0xC0C2      ; PWR_T_* of the power-up on the field
 FLASH_TIMER     EQU 0xC0C3      ; frames left of the bomb's background flash (DRAW_FLASH)
 P1_LASER        EQU 0xC0C4      ; 1 = split laser on (until the player dies), 0 = off
 P2_LASER        EQU 0xC0C5      ;   (cleared where the death timer starts)
+P1_SPEED        EQU 0xC0C6      ; pixels per tick: SPEED, or SHOE_SPEED with the shoe
+P2_SPEED        EQU 0xC0C7      ;   (reset to SPEED where the death timer starts)
 
 ; Bomb flash: frames, and the backdrop colors (VDP R#7; the floor's
 ; background color 0 is transparent and shows the backdrop)
@@ -97,6 +101,7 @@ PWR_T_SHIELD        EQU 0
 PWR_T_COIN          EQU 1
 PWR_T_BOMB          EQU 2
 PWR_T_LASER         EQU 3
+PWR_T_SHOE          EQU 4
 
 PWR_COIN_POINTS     EQU 10      ; (fixed in ADD_SCORE_10_P1/P2, hud.asm)
 
@@ -113,9 +118,10 @@ PWR_NUM_TYPES = PWR_NUM_TYPES + 1
 
 PWR_TYPE_TABLE:                             ; weight  (chance with total 100)
     PWR_TYPE_ENTRY 15, PWR_SHIELD_PATS      ; PWR_T_SHIELD  15 %
-    PWR_TYPE_ENTRY 60, PWR_COIN_PATS        ; PWR_T_COIN    60 %
+    PWR_TYPE_ENTRY 50, PWR_COIN_PATS        ; PWR_T_COIN    50 %
     PWR_TYPE_ENTRY 10, PWR_BOMB_PATS        ; PWR_T_BOMB    10 %
     PWR_TYPE_ENTRY 15, PWR_SPLIT_LASER_PATS ; PWR_T_LASER   15 %
+    PWR_TYPE_ENTRY 10, PWR_SHOE_PATS        ; PWR_T_SHOE    10 %
 
     ASSERT  PWR_WEIGHT_TOTAL >= 1 && PWR_WEIGHT_TOTAL <= 255
     ASSERT  PWR_TILE_BASE + 4*PWR_NUM_TYPES <= 256
@@ -140,6 +146,9 @@ INIT_POWERUPS:
     LD      (FLASH_TIMER), A
     LD      (P1_LASER), A
     LD      (P2_LASER), A
+    LD      A, SPEED
+    LD      (P1_SPEED), A
+    LD      (P2_SPEED), A
     LD      HL, PWR_FIRST_DELAY
     LD      (PWR_TIMER), HL
     RET
@@ -254,6 +263,7 @@ PWR_APPLY:
     CP      PWR_T_COIN : JR Z, .coin
     CP      PWR_T_BOMB : JR Z, PWR_BOMB
     CP      PWR_T_LASER : JR Z, .laser
+    CP      PWR_T_SHOE : JR Z, .shoe
     ; PWR_T_SHIELD
     LD      HL, P1_SHIELD : LD D, 0 : ADD HL, DE    ; P2_SHIELD follows P1_SHIELD
     LD      (HL), SHIELD_ON
@@ -261,6 +271,10 @@ PWR_APPLY:
 .laser:
     LD      HL, P1_LASER : LD D, 0 : ADD HL, DE     ; P2_LASER follows P1_LASER
     LD      (HL), 1
+    JP      SFX_POWERUP
+.shoe:
+    LD      HL, P1_SPEED : LD D, 0 : ADD HL, DE     ; P2_SPEED follows P1_SPEED
+    LD      (HL), SHOE_SPEED
     JP      SFX_POWERUP
 .coin:
     LD      A, E : OR A : JR NZ, .coin_p2

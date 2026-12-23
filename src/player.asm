@@ -208,8 +208,12 @@ UPDATE_PLAYERS:
     XOR     A : LD (P1_INPUT), A
     JP      .p1_after_move
 .p1_has_lives:
+    ; P1_SPEED one-pixel steps per tick, so a wall is always reached exactly
+    LD      A, (P1_SPEED)
+.p1_step:
+    PUSH    AF
     LD      A, (P1_INPUT) : AND IN_UP : JR Z, .p1nu
-    LD      A, (P1_Y) : SUB SPEED : CP 8 : JR C, .p1nu : LD E, A
+    LD      A, (P1_Y) : SUB 1 : CP 8 : JR C, .p1nu : LD E, A
     ; Snap X to the tile boundary
     LD      A, (P1_X) : CALL SNAP_TO_GRID : LD D, A
     LD      B, D : LD C, E : CALL IS_WALL : JR NZ, .p1nu
@@ -218,7 +222,7 @@ UPDATE_PLAYERS:
     LD      A, DIR_UP : LD (P1_DIR), A
 .p1nu:
     LD      A, (P1_INPUT) : AND IN_DOWN : JR Z, .p1nd
-    LD      A, (P1_Y) : ADD A, SPEED : CP 153 : JR NC, .p1nd : LD E, A
+    LD      A, (P1_Y) : ADD A, 1 : CP 153 : JR NC, .p1nd : LD E, A
     ; Snap X to the tile boundary
     LD      A, (P1_X) : CALL SNAP_TO_GRID : LD D, A
     LD      B, D : LD A, E : ADD A, 15 : LD C, A : CALL IS_WALL : JR NZ, .p1nd
@@ -234,7 +238,7 @@ UPDATE_PLAYERS:
     LD      A, DIR_LEFT : LD (P1_DIR), A
     JR      .p1nl
 .p1l_noport:
-    LD      A, (P1_X) : SUB SPEED : JR C, .p1nl : LD E, A
+    LD      A, (P1_X) : SUB 1 : JR C, .p1nl : LD E, A
     LD      A, (P1_Y) : CALL SNAP_TO_GRID : LD D, A
     LD      B, E : LD C, D : CALL IS_WALL : JR NZ, .p1nl
     LD      B, E : LD A, D : ADD A, 15 : LD C, A : CALL IS_WALL : JR NZ, .p1nl
@@ -249,13 +253,14 @@ UPDATE_PLAYERS:
     LD      A, DIR_RIGHT : LD (P1_DIR), A
     JR      .p1nr
 .p1r_noport:
-    LD      A, (P1_X) : ADD A, SPEED : CP 241 : JR NC, .p1nr : LD E, A
+    LD      A, (P1_X) : ADD A, 1 : CP 241 : JR NC, .p1nr : LD E, A
     LD      A, (P1_Y) : CALL SNAP_TO_GRID : LD D, A
     LD      A, E : ADD A, 15 : LD B, A : LD C, D : CALL IS_WALL : JR NZ, .p1nr
     LD      A, E : ADD A, 15 : LD B, A : LD A, D : ADD A, 15 : LD C, A : CALL IS_WALL : JR NZ, .p1nr
     LD      A, E : LD (P1_X), A : LD A, D : LD (P1_Y), A
     LD      A, DIR_RIGHT : LD (P1_DIR), A
 .p1nr:
+    POP     AF : DEC A : JP NZ, .p1_step
 .p1_after_move:
 
     ; --- P2 ---
@@ -277,8 +282,12 @@ UPDATE_PLAYERS:
     XOR     A : LD (P2_INPUT), A
     JP      .p2_after_move
 .p2_has_lives:
+    ; P2_SPEED one-pixel steps per tick, so a wall is always reached exactly
+    LD      A, (P2_SPEED)
+.p2_step:
+    PUSH    AF
     LD      A, (P2_INPUT) : AND IN_UP : JR Z, .p2nu
-    LD      A, (P2_Y) : SUB SPEED : CP 8 : JR C, .p2nu : LD E, A
+    LD      A, (P2_Y) : SUB 1 : CP 8 : JR C, .p2nu : LD E, A
     LD      A, (P2_X) : CALL SNAP_TO_GRID : LD D, A
     LD      B, D : LD C, E : CALL IS_WALL : JR NZ, .p2nu
     LD      A, D : ADD A, 15 : LD B, A : LD C, E : CALL IS_WALL : JR NZ, .p2nu
@@ -286,7 +295,7 @@ UPDATE_PLAYERS:
     LD      A, DIR_UP : LD (P2_DIR), A
 .p2nu:
     LD      A, (P2_INPUT) : AND IN_DOWN : JR Z, .p2nd
-    LD      A, (P2_Y) : ADD A, SPEED : CP 153 : JR NC, .p2nd : LD E, A
+    LD      A, (P2_Y) : ADD A, 1 : CP 153 : JR NC, .p2nd : LD E, A
     LD      A, (P2_X) : CALL SNAP_TO_GRID : LD D, A
     LD      B, D : LD A, E : ADD A, 15 : LD C, A : CALL IS_WALL : JR NZ, .p2nd
     LD      A, D : ADD A, 15 : LD B, A : LD A, E : ADD A, 15 : LD C, A : CALL IS_WALL : JR NZ, .p2nd
@@ -300,7 +309,7 @@ UPDATE_PLAYERS:
     LD      A, DIR_LEFT : LD (P2_DIR), A
     JR      .p2nl
 .p2l_noport:
-    LD      A, (P2_X) : SUB SPEED : JR C, .p2nl : LD E, A
+    LD      A, (P2_X) : SUB 1 : JR C, .p2nl : LD E, A
     LD      A, (P2_Y) : CALL SNAP_TO_GRID : LD D, A
     LD      B, E : LD C, D : CALL IS_WALL : JR NZ, .p2nl
     LD      B, E : LD A, D : ADD A, 15 : LD C, A : CALL IS_WALL : JR NZ, .p2nl
@@ -314,13 +323,14 @@ UPDATE_PLAYERS:
     LD      A, DIR_RIGHT : LD (P2_DIR), A
     JR      .p2nr
 .p2r_noport:
-    LD      A, (P2_X) : ADD A, SPEED : CP 241 : JR NC, .p2nr : LD E, A
+    LD      A, (P2_X) : ADD A, 1 : CP 241 : JR NC, .p2nr : LD E, A
     LD      A, (P2_Y) : CALL SNAP_TO_GRID : LD D, A
     LD      A, E : ADD A, 15 : LD B, A : LD C, D : CALL IS_WALL : JR NZ, .p2nr
     LD      A, E : ADD A, 15 : LD B, A : LD A, D : ADD A, 15 : LD C, A : CALL IS_WALL : JR NZ, .p2nr
     LD      A, E : LD (P2_X), A : LD A, D : LD (P2_Y), A
     LD      A, DIR_RIGHT : LD (P2_DIR), A
 .p2nr:
+    POP     AF : DEC A : JP NZ, .p2_step
 .p2_after_move:
     RET
 
@@ -385,6 +395,7 @@ CHECK_PLAYER_DEATH:
     LD      A, 1 : LD (HUD_DIRTY), A
     LD      A, 60 : LD (P1_DEAD_TMR), A    ; 1 second of blinking
     XOR     A : LD (P1_LASER), A           ; dying loses the split laser
+    LD      A, SPEED : LD (P1_SPEED), A    ; ... and the shoe
     CALL    SFX_ENEMY_DIE
     JR      .next
 
@@ -406,6 +417,7 @@ CHECK_PLAYER_DEATH:
     LD      A, 1 : LD (HUD_DIRTY), A
     LD      A, 60 : LD (P2_DEAD_TMR), A
     XOR     A : LD (P2_LASER), A           ; dying loses the split laser
+    LD      A, SPEED : LD (P2_SPEED), A    ; ... and the shoe
     CALL    SFX_ENEMY_DIE
 
 .next:
