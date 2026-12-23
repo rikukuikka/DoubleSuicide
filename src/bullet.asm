@@ -8,12 +8,16 @@
 ;   offset 2: direction (DIR_*)
 ;   offset 3: owner (0=P1, 1=P2)
 ;   offset 4: active (1=yes)
+;   offset 5: fire cooldown (logic ticks left until the player may fire again)
 ;
 ; One bullet per player
 
 BULLET_SIZE     EQU 8
 BULLET_SPEED    EQU 4
 BULLET_COLOR    EQU 15          ; white
+FIRE_COOLDOWN   EQU 60          ; logic ticks (60/s on PAL and NTSC) from one
+                                ; shot to the next, so holding fire doesn't
+                                ; give a constant stream of bullets
 
 BULLETS         EQU 0xC050      ; 2*8=16 bytes in RAM
 
@@ -81,6 +85,12 @@ TRY_FIRE:
     LD      A, (HL)
     POP     HL
     OR      A : RET NZ      ; already active
+    ; Still cooling down from the previous shot?
+    PUSH    HL
+    LD      A, L : ADD A, 5 : LD L, A
+    LD      A, (HL) : OR A : JR NZ, .cooling
+    LD      (HL), FIRE_COOLDOWN         ; fires now: start the cooldown
+    POP     HL
 
     ; Read the player's position and direction
     LD      A, B : OR A : JR NZ, .p2_data
@@ -103,6 +113,9 @@ TRY_FIRE:
     INC     HL
     LD      A, 1 : LD (HL), A          ; active = 1
     CALL    SFX_SHOOT
+    RET
+.cooling:
+    POP     HL
     RET
 
 ; =============================================================================
@@ -278,6 +291,10 @@ CHECK_BULLET_HIT:
 ; UPDATE_BULLETS — update both bullets and check the fire buttons
 ; =============================================================================
 UPDATE_BULLETS:
+    ; Count down the fire cooldowns (offset 5)
+    LD      HL, BULLETS + 5 : CALL .cool_down
+    LD      HL, BULLETS + BULLET_SIZE + 5 : CALL .cool_down
+
     ; P1 fire?
     LD      A, (P1_INPUT) : AND IN_FIRE : JR Z, .no_p1_fire
     LD      B, 0 : CALL TRY_FIRE
@@ -291,6 +308,11 @@ UPDATE_BULLETS:
     ; Move the bullets
     LD      HL, BULLETS : CALL UPDATE_BULLET
     LD      HL, BULLETS + BULLET_SIZE : CALL UPDATE_BULLET
+    RET
+
+.cool_down:
+    LD      A, (HL) : OR A : RET Z
+    DEC     (HL)
     RET
 
 ; =============================================================================

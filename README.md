@@ -43,7 +43,7 @@ openmsx -machine C-BIOS_MSX1 -cart build/DoubleSuicide.rom -joytype1 keys
 - **NAVMAP-based spawning** — enemies spawn at precomputed junction points (no more roll-and-check-for-a-wall), at least 50px from players and 16px from each other; 64 attempts + a guaranteed-to-work NAVMAP scan as a fallback
 - **WAVE_TABLE** — each level's enemy counts (robots/tanks/ghosts) or the boss flag are defined in one easily editable table in `enemy.asm`; the last row repeats for all later non-boss levels
 - **Radar** — a 32x24px area in the middle of the HUD, where each playfield tile maps to one pixel; enemy positions shown as sprites in the color matching their type (Robot yellow, Tank cyan, Ghost white, Wizard magenta — shown on the radar even while hidden on the field), a blue border made of fixed nametable tiles
-- **Bullets** — one bullet per player, wall check at the center point, kills any enemy including the Wizard
+- **Bullets** — one bullet per player, with a fire cooldown (`FIRE_COOLDOWN` in `bullet.asm`, 60 ticks = 1 s) from one shot to the next so holding fire doesn't give a constant stream; wall check at the center point, kills any enemy including the Wizard
 - **Enemy bullets** — speed derives from the current round (Robot/Tank bullets match the round's base-x2 value, the Wizard's are one step faster), don't cross into the HUD area
 - **Explosions** — 2-frame animation when an enemy is destroyed
 - **Music and sound effects** — Arkos Tracker 3 AKG player (ROM version, converted to sjasmplus), played at 60 Hz on both PAL and NTSC; the background song (made in Arkos Tracker) uses all three channels: melody on A, bass on B, drums on C; the shot effect plays on channel A, the explosion/death effect and the tank-hit clang on channel B, the power-up pickup on channel C, overriding the music on that channel while they play (see [Music and sound effects](#music-and-sound-effects))
@@ -244,7 +244,7 @@ instead of the same one staying invisible.
 | C00F          | WAVE_TIMER       | Delay between waves                |
 | C010-C03F     | ENEMIES          | 6 enemies x 8 bytes (Robot/Tank/Ghost/Wizard, type in IX+3, speed in IX+5, shoot cooldown in IX+7) |
 | C040-C041     | RAND_SEED        | 16-bit LFSR seed                    |
-| C050-C05F     | BULLETS          | 2 player bullets x 8 bytes         |
+| C050-C05F     | BULLETS          | 2 player bullets x 8 bytes (X, Y, direction, owner, active, fire cooldown) |
 | C060          | MUSIC_ON         | 1 = UPDATE_SOUND plays the Arkos player, 0 = stopped (game over) |
 | C061-C062     | —                | Free (old sound effect counters)       |
 | C070-C073     | P1_SCORE_H … P2_SCORE_L | Player scores (BCD)            |
