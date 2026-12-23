@@ -52,8 +52,11 @@ IN_LEFT     EQU 0x04
 IN_RIGHT    EQU 0x08
 IN_FIRE     EQU 0x10
 
-; Game speed
-SPEED       EQU 2
+; Player speed in pixels per logic tick (P1_SPEED/P2_SPEED, powerup.asm):
+; SPEED normally, SHOE_SPEED after picking up the shoe, until the player dies.
+; UPDATE_PLAYERS moves that many 1-pixel steps per tick.
+SPEED       EQU 1
+SHOE_SPEED  EQU 2
 
 ; Sprite colors
 P1_COLOR    EQU 4   ; blue
