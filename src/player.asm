@@ -365,10 +365,9 @@ CHECK_PLAYER_DEATH:
     PUSH    BC
     LD      A, (IX+4) : OR A : JP Z, .next    ; active?
 
-    ; Check P1 (if alive, not in the death timer and not shielded)
+    ; Check P1 (if alive and not in the death timer)
     LD      A, (P1_DEAD_TMR) : OR A : JR NZ, .skip_p1
     LD      A, (P1_LIVES) : OR A : JR Z, .skip_p1
-    LD      HL, P1_SHIELD : CALL SHIELD_HIT : JR NZ, .skip_p1
     ; X distance
     LD      A, (P1_X) : SUB (IX+0)
     JP      P, .p1xp
@@ -379,7 +378,9 @@ CHECK_PLAYER_DEATH:
     JP      P, .p1yp
     NEG
 .p1yp: CP      6 : JR NC, .skip_p1
-    ; HIT P1
+    ; HIT P1 — unless the shield takes it. SHIELD_HIT breaks the shield, so
+    ; it must only be called after the distance checks have found a touch.
+    LD      HL, P1_SHIELD : CALL SHIELD_HIT : JR NZ, .skip_p1
     LD      A, (P1_LIVES) : DEC A : LD (P1_LIVES), A
     LD      A, 1 : LD (HUD_DIRTY), A
     LD      A, 60 : LD (P1_DEAD_TMR), A    ; 1 second of blinking
@@ -390,7 +391,6 @@ CHECK_PLAYER_DEATH:
     ; Check P2
     LD      A, (P2_DEAD_TMR) : OR A : JR NZ, .next
     LD      A, (P2_LIVES) : OR A : JR Z, .next
-    LD      HL, P2_SHIELD : CALL SHIELD_HIT : JR NZ, .next
     LD      A, (P2_X) : SUB (IX+0)
     JP      P, .p2xp
     NEG
@@ -399,7 +399,8 @@ CHECK_PLAYER_DEATH:
     JP      P, .p2yp
     NEG
 .p2yp: CP      6 : JR NC, .next
-    ; HIT P2
+    ; HIT P2 — unless the shield takes it (SHIELD_HIT after the distance checks)
+    LD      HL, P2_SHIELD : CALL SHIELD_HIT : JR NZ, .next
     LD      A, (P2_LIVES) : DEC A : LD (P2_LIVES), A
     LD      A, 1 : LD (HUD_DIRTY), A
     LD      A, 60 : LD (P2_DEAD_TMR), A
