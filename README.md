@@ -51,8 +51,8 @@ openmsx -machine C-BIOS_MSX1 -cart build/DoubleSuicide.rom -joytype1 keys
 - **3 lives** per player, the game ends when lives = 0
 - **Game over screen** — a 144x52 px image loaded into bank 1, shown once all players have died; releasing the fire button returns to the title screen
 - **Wave system** — a new wave spawns once all enemies are destroyed, with a 1.5s delay in between
-- **HUD** — score (BCD, 100 per kill), lives, color-coded player icons and the radar on the bottom row
-- **Power-ups** — a 16x16 icon made of a 2x2 block of background tiles (4 tiles per type from tile 45, drawn in TinySprite, see [Power-up icons](#power-up-icons); tiles get a color pair per pixel row, so they're more colorful than a sprite and don't count against the sprite-per-scanline limit). One is on the field at a time: it appears 10 s into the game and then 8-16.5 s after the previous one was taken or vanished, at a random tile-aligned spot where all four tiles are floor (it fills a 2-tile corridor, so a player walking along it covers it exactly; never in a portal opening), at least 32 px from the players; it stays 10 s, blinking for the last 2 s. Its type is rolled by weight from `PWR_TYPE_TABLE` in `powerup.asm` (a type's chance = its weight / the sum of the weights; currently coin 70, shield 30). Timings are EQUs at the top of `powerup.asm`
+- **HUD** — 5-digit score (BCD, 0-99999, stops at 99999; 100 per kill, 10 per coin), lives, color-coded player icons and the radar on the bottom row
+- **Power-ups** — a 16x16 icon made of a 2x2 block of background tiles (4 tiles per type from tile 45, drawn in TinySprite, see [Power-up icons](#power-up-icons); tiles get a color pair per pixel row, so they're more colorful than a sprite and don't count against the sprite-per-scanline limit). One is on the field at a time: it appears 10 s into the game and then 8-16.5 s after the previous one was taken or vanished, at a random tile-aligned spot where all four tiles are floor (it fills a 2-tile corridor, so a player walking along it covers it exactly; never in a portal opening), at least 32 px from the players; it stays 10 s, blinking for the last 2 s. Its type is rolled by weight from `PWR_TYPE_TABLE` in `powerup.asm` (a type's chance = its weight / the sum of the weights; currently coin 80, shield 20). Timings are EQUs at the top of `powerup.asm`
   - **Coin** (tiles 49-52) — 10 points to the player who picks it up, coin sound
   - **Shield** (tiles 45-48) — stays on until something hits the player: the first enemy contact or enemy/tank/Wizard bullet is absorbed (tank-hit clang), after which the shield still protects for 2 s and then disappears. The player sprite flashes white slowly while the shield is on and fast during those last 2 s; picking up another shield restores it
 
@@ -254,8 +254,9 @@ instead of the same one staying invisible.
 | C050-C05F     | BULLETS          | 2 player bullets x 8 bytes (X, Y, direction, owner, active, fire cooldown) |
 | C060          | MUSIC_ON         | 1 = UPDATE_SOUND plays the Arkos player, 0 = stopped (game over) |
 | C061-C062     | —                | Free (old sound effect counters)       |
-| C070-C073     | P1_SCORE_H … P2_SCORE_L | Player scores (BCD)            |
-| C074-C079     | —                | Free (old background music state)     |
+| C070-C073     | P1_SCORE_H … P2_SCORE_L | Player scores: thousands/hundreds and tens/ones (BCD) |
+| C074-C075     | P1_SCORE_X, P2_SCORE_X | Player scores: ten thousands (BCD, 0-9) |
+| C076-C079     | —                | Free (old background music state)     |
 | C07A-C07F     | EXPLOSIONS       | 2 explosions x 3 bytes               |
 | C080          | HUD_DIRTY        | 1 = DRAW_HUD must run             |
 | C081-C098     | ENEMY_BULLETS    | 6 enemy bullets x 4 bytes       |
