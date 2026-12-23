@@ -46,13 +46,15 @@ openmsx -machine C-BIOS_MSX1 -cart build/DoubleSuicide.rom -joytype1 keys
 - **Bullets** — one bullet per player, with a fire cooldown (`FIRE_COOLDOWN` in `bullet.asm`, 25 ticks ≈ 0.4 s) from one shot to the next so holding fire doesn't give a constant stream; wall check at the center point, kills any enemy including the Wizard
 - **Enemy bullets** — speed derives from the current round (Robot/Tank bullets match the round's base-x2 value, the Wizard's are one step faster), don't cross into the HUD area
 - **Explosions** — 2-frame animation when an enemy is destroyed
-- **Music and sound effects** — Arkos Tracker 3 AKG player (ROM version, converted to sjasmplus), played at 60 Hz on both PAL and NTSC; the background song (made in Arkos Tracker) uses all three channels: melody on A, bass on B, drums on C; the shot effect plays on channel A, the explosion/death effect and the tank-hit clang on channel B, the power-up pickup on channel C, overriding the music on that channel while they play (see [Music and sound effects](#music-and-sound-effects))
+- **Music and sound effects** — Arkos Tracker 3 AKG player (ROM version, converted to sjasmplus), played at 60 Hz on both PAL and NTSC; the background song (made in Arkos Tracker) uses all three channels: melody on A, bass on B, drums on C; the shot effect plays on channel A, the explosion/death effect and the tank-hit clang on channel B, the power-up and coin pickups on channel C, overriding the music on that channel while they play (see [Music and sound effects](#music-and-sound-effects))
 - **Player death** — enemy touch or a bullet kills, blinking animation, respawns at the starting position
 - **3 lives** per player, the game ends when lives = 0
 - **Game over screen** — a 144x52 px image loaded into bank 1, shown once all players have died; releasing the fire button returns to the title screen
 - **Wave system** — a new wave spawns once all enemies are destroyed, with a 1.5s delay in between
 - **HUD** — score (BCD, 100 per kill), lives, color-coded player icons and the radar on the bottom row
-- **Power-ups: shield** — a 16x16 icon made of a 2x2 block of background tiles (45-48: a dark/light blue shield drawn in TinySprite, see [Power-up icons](#power-up-icons); tiles get a color pair per pixel row, so they're more colorful than a sprite and don't count against the sprite-per-scanline limit). It appears 10 s into the game and then 8-16.5 s after the previous one was taken or vanished, at a random tile-aligned spot where all four tiles are floor (it fills a 2-tile corridor, so a player walking along it covers it exactly; never in a portal opening), at least 32 px from the players; it stays 10 s, blinking for the last 2 s. Walking over it gives that player a shield that stays on until something hits them: the first enemy contact or enemy/tank/Wizard bullet is absorbed (tank-hit clang), after which the shield still protects for 2 s and then disappears. The player sprite flashes white slowly while the shield is on and fast during those last 2 s. Timings are EQUs at the top of `powerup.asm`
+- **Power-ups** — a 16x16 icon made of a 2x2 block of background tiles (4 tiles per type from tile 45, drawn in TinySprite, see [Power-up icons](#power-up-icons); tiles get a color pair per pixel row, so they're more colorful than a sprite and don't count against the sprite-per-scanline limit). One is on the field at a time: it appears 10 s into the game and then 8-16.5 s after the previous one was taken or vanished, at a random tile-aligned spot where all four tiles are floor (it fills a 2-tile corridor, so a player walking along it covers it exactly; never in a portal opening), at least 32 px from the players; it stays 10 s, blinking for the last 2 s. Its type is rolled by weight from `PWR_TYPE_TABLE` in `powerup.asm` (a type's chance = its weight / the sum of the weights; currently coin 70, shield 30). Timings are EQUs at the top of `powerup.asm`
+  - **Coin** (tiles 49-52) — 10 points to the player who picks it up, coin sound
+  - **Shield** (tiles 45-48) — stays on until something hits the player: the first enemy contact or enemy/tank/Wizard bullet is absorbed (tank-hit clang), after which the shield still protects for 2 s and then disappears. The player sprite flashes white slowly while the shield is on and fast during those last 2 s; picking up another shield restores it
 
 ## File structure
 
@@ -70,7 +72,7 @@ openmsx -machine C-BIOS_MSX1 -cart build/DoubleSuicide.rom -joytype1 keys
 | `enemy_ghost.asm` | Ghost: sprite data, spawning, row/column visibility, animated drawing |
 | `bullet.asm`    | Player bullets, collision with enemies, scoring              |
 | `boss.asm`      | Wizard boss: sprites, movement, teleport, shooting, its own bullet |
-| `powerup.asm`   | Power-ups (shield): tile icon, spawn spot search, pickup, shield timers and sprite flashing, DRAW_POWERUP |
+| `powerup.asm`   | Power-ups (shield, coin): weighted type table and roll, tile icons, spawn spot search, pickup effects, shield timers and sprite flashing, DRAW_POWERUP |
 | `sound.asm`     | Sound interface (INIT_SOUND, UPDATE_SOUND, SFX_*, STOP_SOUND), includes the Arkos player (the song and effects are included by `main.asm`, in page 2) |
 | `hud.asm`       | Digit tiles, score, lives display, radar border tiles         |
 | `title.asm`     | Title screen, logo, 1P/2P selection                             |
@@ -146,8 +148,9 @@ its channel while it plays.
    | 02 | Explosion / death (`SFX_NUM_EXPLOSION`) | `SFX_ENEMY_DIE` | B |
    | 03 | Tank's first hit, metallic clang; also a hit that breaks a shield (`SFX_NUM_TANK_HIT`) | `SFX_TANK_HIT` | B |
    | 04 | Power-up picked up, rising arpeggio (`SFX_NUM_POWERUP`) | `SFX_POWERUP` | C |
+   | 05 | Coin picked up, two quick notes B5-E6 (`SFX_NUM_COIN`) | `SFX_COIN` | C |
 
-   **Export at least four effects**: the player doesn't check the index, so
+   **Export at least five effects**: the player doesn't check the index, so
    playing an effect missing from the table reads garbage (wrong sound or a
    crash). The *Found note* column is the note the effect is exported at.
 2. Same settings as for the song: **Source**, **Generate a configuration
@@ -186,7 +189,11 @@ A tile row (8 pixels) can only have two colors, foreground and background.
 Unset pixels are black, so each 8-pixel row of each quarter may use one color
 plus black, or two colors that fill all 8 pixels. The script stops with the
 icon name, row and colors if a drawing breaks this. The current file has the
-shield (in use), coin, bomb and split laser (not used yet).
+shield and coin (in use), bomb and split laser (not used yet).
+
+To make a drawing a new power-up type, add it to `PWR_TYPE_TABLE` in
+`powerup.asm` with a weight (it gets the next four tiles), give it the next
+`PWR_T_*` number and add its effect to `PWR_APPLY`.
 
 ## Technical details
 
@@ -269,6 +276,7 @@ instead of the same one staying invisible.
 | C0BC-C0BD     | PWR_NAMEADDR     | Name table address of the power-up's top-left tile |
 | C0BE-C0BF     | PWR_X, PWR_Y     | Power-up pixel position (top-left corner) |
 | C0C0-C0C1     | P1_SHIELD, P2_SHIELD | Shield per player: 0 = none, 0xFF = on until hit, 1-120 = hit, ticks until it's gone |
+| C0C2          | PWR_TYPE         | Type (`PWR_T_*`) of the power-up on the field |
 | C100-C3FF     | NAVMAP           | Junction point direction bitmap (768 bytes) |
 | C400-C5FF     | ARKOS_BUFFER     | Arkos ROM player variables (`PLY_AKG_ROM_Buffer`); the current song uses 152 bytes, the full player with sound effects at most 273; `sound.asm` ASSERTs it fits |
 

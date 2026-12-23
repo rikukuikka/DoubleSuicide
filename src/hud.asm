@@ -11,7 +11,8 @@
 
 ; Tile numbers (DIGIT_PATS is loaded starting at tile 2)
 ; 10 digits (2-11) + 2 icons (12-13) + 26 letters (14-39) + 1 door (40)
-; + radar border (41-44). Tiles 45-48 are the 2x2 power-up icon (powerup.asm).
+; + radar border (41-44). Tiles 45+ are the 2x2 power-up icons,
+; 4 per type (powerup.asm).
 OVI_TILE    EQU 40
 
 ; RAM
@@ -333,5 +334,20 @@ ADD_SCORE_P2:
     ADD     A, 0x01
     DAA
     LD      (P2_SCORE_H), A
+    LD      A, 1 : LD (HUD_DIRTY), A
+    RET
+
+; =============================================================================
+; ADD_SCORE_10_P1 / ADD_SCORE_10_P2 — add 10 points (a coin power-up, BCD)
+; =============================================================================
+ADD_SCORE_10_P1:
+    LD      A, (P1_SCORE_L) : ADD A, 0x10 : DAA : LD (P1_SCORE_L), A
+    LD      A, (P1_SCORE_H) : ADC A, 0    : DAA : LD (P1_SCORE_H), A
+    LD      A, 1 : LD (HUD_DIRTY), A
+    RET
+
+ADD_SCORE_10_P2:
+    LD      A, (P2_SCORE_L) : ADD A, 0x10 : DAA : LD (P2_SCORE_L), A
+    LD      A, (P2_SCORE_H) : ADC A, 0    : DAA : LD (P2_SCORE_H), A
     LD      A, 1 : LD (HUD_DIRTY), A
     RET
