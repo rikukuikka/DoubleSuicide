@@ -15,7 +15,7 @@
 BULLET_SIZE     EQU 8
 BULLET_SPEED    EQU 4
 BULLET_COLOR    EQU 15          ; white
-FIRE_COOLDOWN   EQU 60          ; logic ticks (60/s on PAL and NTSC) from one
+FIRE_COOLDOWN   EQU 25          ; logic ticks (60/s on PAL and NTSC) from one
                                 ; shot to the next, so holding fire doesn't
                                 ; give a constant stream of bullets
 
