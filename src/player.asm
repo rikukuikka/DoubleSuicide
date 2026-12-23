@@ -125,7 +125,8 @@ DRAW_P1:
     LD      A, B                                 ; base pattern (frame 1)
 .p1_pat:
     OUT     (VDP_DATA), A
-    LD      A, P1_COLOR : OUT (VDP_DATA), A
+    LD      HL, P1_SHIELD : LD C, P1_COLOR : CALL SHIELD_COLOR
+    OUT     (VDP_DATA), A
     RET
 
 ; DRAW_P2 — draw P2's sprite into VRAM
@@ -145,7 +146,8 @@ DRAW_P2:
     LD      A, B
 .p2_pat:
     OUT     (VDP_DATA), A
-    LD      A, P2_COLOR : OUT (VDP_DATA), A
+    LD      HL, P2_SHIELD : LD C, P2_COLOR : CALL SHIELD_COLOR
+    OUT     (VDP_DATA), A
     RET
 
 
@@ -353,6 +355,7 @@ DRAW_PLAYERS:
 ; =============================================================================
 ; CHECK_PLAYER_DEATH — check whether an enemy hits a player
 ; Centered hitboxes: player 6x6 + enemy 6x6 (each half 3)
+; A shielded player is not hurt; the first contact breaks the shield (SHIELD_HIT, powerup.asm).
 ; = threshold 6 (see bullet.asm's CHECK_BULLET_HIT for the same derivation)
 ; =============================================================================
 CHECK_PLAYER_DEATH:
@@ -360,7 +363,7 @@ CHECK_PLAYER_DEATH:
     LD      B, MAX_ENEMIES
 .loop:
     PUSH    BC
-    LD      A, (IX+4) : OR A : JR Z, .next    ; active?
+    LD      A, (IX+4) : OR A : JP Z, .next    ; active?
 
     ; Check P1 (if alive and not in the death timer)
     LD      A, (P1_DEAD_TMR) : OR A : JR NZ, .skip_p1
@@ -375,7 +378,9 @@ CHECK_PLAYER_DEATH:
     JP      P, .p1yp
     NEG
 .p1yp: CP      6 : JR NC, .skip_p1
-    ; HIT P1
+    ; HIT P1 — unless the shield takes it. SHIELD_HIT breaks the shield, so
+    ; it must only be called after the distance checks have found a touch.
+    LD      HL, P1_SHIELD : CALL SHIELD_HIT : JR NZ, .skip_p1
     LD      A, (P1_LIVES) : DEC A : LD (P1_LIVES), A
     LD      A, 1 : LD (HUD_DIRTY), A
     LD      A, 60 : LD (P1_DEAD_TMR), A    ; 1 second of blinking
@@ -394,7 +399,8 @@ CHECK_PLAYER_DEATH:
     JP      P, .p2yp
     NEG
 .p2yp: CP      6 : JR NC, .next
-    ; HIT P2
+    ; HIT P2 — unless the shield takes it (SHIELD_HIT after the distance checks)
+    LD      HL, P2_SHIELD : CALL SHIELD_HIT : JR NZ, .next
     LD      A, (P2_LIVES) : DEC A : LD (P2_LIVES), A
     LD      A, 1 : LD (HUD_DIRTY), A
     LD      A, 60 : LD (P2_DEAD_TMR), A
