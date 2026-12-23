@@ -372,13 +372,11 @@ DRAW_BULLETS:
 ; Output: Z = no. Preserves BC, DE, HL.
 ; =============================================================================
 LASER_ON:
-    PUSH    HL
-    LD      HL, (P1_LASER)
-    LD      A, B : OR A : JR Z, .got
-    LD      HL, (P2_LASER)
+    LD      A, B : OR A
+    LD      A, (P1_LASER) : JR Z, .got
+    LD      A, (P2_LASER)
 .got:
-    LD      A, H : OR L
-    POP     HL
+    OR      A
     RET
 
 ; =============================================================================

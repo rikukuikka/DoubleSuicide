@@ -32,7 +32,7 @@
 ;   PWR_T_BOMB    destroys every enemy on the field (Wizard included, and
 ;                 all enemy bullets), 100 points each to the player who picks
 ;                 it up, and flashes the background white (DRAW_FLASH)
-;   PWR_T_LASER   split laser for LASER_TIME ticks: the player's shots are
+;   PWR_T_LASER   split laser until the player dies: the player's shots are
 ;                 green and split in two at the first junction
 ;                 (BULLET_SPLIT, bullet.asm)
 ;
@@ -75,8 +75,8 @@ P1_SHIELD       EQU 0xC0C0      ; 0 = no shield, SHIELD_ON = on, 1-SHIELD_BREAK_
 P2_SHIELD       EQU 0xC0C1      ;   hit, ticks left until it's gone (still protects)
 PWR_TYPE        EQU 0xC0C2      ; PWR_T_* of the power-up on the field
 FLASH_TIMER     EQU 0xC0C3      ; frames left of the bomb's background flash (DRAW_FLASH)
-P1_LASER        EQU 0xC0C4      ; 2 bytes: split laser ticks left (0 = none)
-P2_LASER        EQU 0xC0C6      ; 2 bytes
+P1_LASER        EQU 0xC0C4      ; 1 = split laser on (until the player dies), 0 = off
+P2_LASER        EQU 0xC0C5      ;   (cleared where the death timer starts)
 
 ; Bomb flash: frames, and the backdrop colors (VDP R#7; the floor's
 ; background color 0 is transparent and shows the backdrop)
@@ -97,8 +97,6 @@ PWR_T_SHIELD        EQU 0
 PWR_T_COIN          EQU 1
 PWR_T_BOMB          EQU 2
 PWR_T_LASER         EQU 3
-
-LASER_TIME          EQU 1200    ; split laser lasts 20 s
 
 PWR_COIN_POINTS     EQU 10      ; (fixed in ADD_SCORE_10_P1/P2, hud.asm)
 
@@ -140,9 +138,8 @@ INIT_POWERUPS:
     LD      (P1_SHIELD), A
     LD      (P2_SHIELD), A
     LD      (FLASH_TIMER), A
-    LD      HL, 0
-    LD      (P1_LASER), HL
-    LD      (P2_LASER), HL
+    LD      (P1_LASER), A
+    LD      (P2_LASER), A
     LD      HL, PWR_FIRST_DELAY
     LD      (PWR_TIMER), HL
     RET
@@ -203,13 +200,6 @@ UPDATE_POWERUPS:
     ; Shield break timers (SHIELD_ON doesn't count down)
     LD      HL, P1_SHIELD : CALL SHIELD_TICK
     LD      HL, P2_SHIELD : CALL SHIELD_TICK
-    ; Split laser timers
-    LD      HL, (P1_LASER) : LD A, H : OR L : JR Z, .l1
-    DEC     HL : LD (P1_LASER), HL
-.l1:
-    LD      HL, (P2_LASER) : LD A, H : OR L : JR Z, .l2
-    DEC     HL : LD (P2_LASER), HL
-.l2:
     LD      A, (PWR_ACTIVE) : OR A : JR NZ, .on_field
 
     ; --- Nothing on the field: spawn delay ---
@@ -269,12 +259,8 @@ PWR_APPLY:
     LD      (HL), SHIELD_ON
     JP      SFX_POWERUP
 .laser:
-    LD      HL, LASER_TIME
-    LD      A, E : OR A : JR NZ, .laser_p2
-    LD      (P1_LASER), HL
-    JP      SFX_POWERUP
-.laser_p2:
-    LD      (P2_LASER), HL
+    LD      HL, P1_LASER : LD D, 0 : ADD HL, DE     ; P2_LASER follows P1_LASER
+    LD      (HL), 1
     JP      SFX_POWERUP
 .coin:
     LD      A, E : OR A : JR NZ, .coin_p2
