@@ -30,7 +30,7 @@
 ;   PWR_T_SHIELD  shield (below)
 ;   PWR_T_COIN    PWR_COIN_POINTS points for the player who picks it up
 ;   PWR_T_BOMB    destroys every enemy on the field (Wizard included, and
-;                 all enemy bullets), 100 points each to the player who picks
+;                 all enemy bullets), each enemy's points to the player who picks
 ;                 it up, and flashes the background white (DRAW_FLASH)
 ;   PWR_T_LASER   split laser until the player dies: the player's shots are
 ;                 green and split in two at the first junction
@@ -271,7 +271,7 @@ PWR_APPLY:
     JP      SFX_COIN
 
 ; PWR_BOMB — destroy every active enemy (an explosion where there's a free
-; explosion slot, 100 points each to player E) and every enemy bullet, and
+; explosion slot, the enemy's points (ENEMY_POINTS) to player E) and every enemy bullet, and
 ; start the background flash. Kills the Wizard too, so a boss level ends.
 PWR_BOMB:
     LD      IX, ENEMIES
@@ -283,10 +283,12 @@ PWR_BOMB:
     LD      B, (IX+0) : LD C, (IX+1)
     CALL    START_EXPLOSION                     ; only 2 slots, the rest just vanish
     POP     DE : PUSH DE
-    LD      A, E : OR A : JR NZ, .score_p2
-    CALL    ADD_SCORE_P1 : JR .scored
+    LD      A, E : OR A
+    LD      A, (IX+3)                           ; enemy type (LD keeps the flags)
+    JR      NZ, .score_p2
+    CALL    ADD_ENEMY_SCORE_P1 : JR .scored
 .score_p2:
-    CALL    ADD_SCORE_P2
+    CALL    ADD_ENEMY_SCORE_P2
 .scored:
     POP     DE : POP BC
 .next:

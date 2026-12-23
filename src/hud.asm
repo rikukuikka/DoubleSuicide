@@ -320,11 +320,17 @@ DRAW_HUD:
     RET
 
 ; =============================================================================
-; Scoring. ADD_SCORE_P1/P2 add 100 points (an enemy), ADD_SCORE_10_P1/P2
-; add 10 (a coin). All preserve BC, DE, HL.
+; Scoring. ADD_ENEMY_SCORE_P1/P2 add the points of a destroyed enemy
+; (A = enemy type, see ENEMY_POINTS), ADD_SCORE_10_P1/P2 add 10 (a coin).
+; All preserve BC, DE, HL.
 ; =============================================================================
-ADD_SCORE_P1:
-    PUSH    BC : LD BC, 0x0001 : JR ADD_POINTS_P1      ; B = +L, C = +H
+SCORE_ROBOT     EQU 0x10        ; BCD points per enemy type (all below 100)
+SCORE_TANK      EQU 0x20
+SCORE_GHOST     EQU 0x30
+SCORE_WIZARD    EQU 0x60
+
+ADD_ENEMY_SCORE_P1:
+    PUSH    BC : CALL ENEMY_POINTS : JR ADD_POINTS_P1  ; B = +L, C = +H
 ADD_SCORE_10_P1:
     PUSH    BC : LD BC, 0x1000
 ADD_POINTS_P1:
@@ -332,13 +338,24 @@ ADD_POINTS_P1:
     LD      HL, P1_SCORE_H : LD DE, P1_SCORE_X
     JR      ADD_POINTS
 
-ADD_SCORE_P2:
-    PUSH    BC : LD BC, 0x0001 : JR ADD_POINTS_P2
+ADD_ENEMY_SCORE_P2:
+    PUSH    BC : CALL ENEMY_POINTS : JR ADD_POINTS_P2
 ADD_SCORE_10_P2:
     PUSH    BC : LD BC, 0x1000
 ADD_POINTS_P2:
     PUSH    DE : PUSH HL
     LD      HL, P2_SCORE_H : LD DE, P2_SCORE_X
+    JR      ADD_POINTS
+
+; ENEMY_POINTS — A = enemy type → B = BCD points for the tens/ones byte,
+; C = 0. Unknown types score like the Wizard. Changes only B and C.
+ENEMY_POINTS:
+    LD      C, 0
+    LD      B, SCORE_ROBOT : CP ENEMY_ROBOT : RET Z
+    LD      B, SCORE_TANK : CP ENEMY_TANK : RET Z
+    LD      B, SCORE_GHOST : CP ENEMY_GHOST : RET Z
+    LD      B, SCORE_WIZARD
+    RET
 
 ; ADD_POINTS — HL = score H byte (L follows it), DE = score X byte,
 ; B = BCD to add to L, C = BCD to add to H. Stops at 99999.

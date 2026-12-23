@@ -268,6 +268,9 @@ CHECK_BULLET_HIT:
 .hurt_kill:
     POP     HL
 .kill:
+    ; D = enemy type for the score (the bullet X in D isn't needed any
+    ; more; START_EXPLOSION and SFX_ENEMY_DIE preserve D)
+    PUSH    HL : INC HL : INC HL : INC HL : LD D, (HL) : POP HL
     ; Deactivate the enemy
     PUSH    HL
     LD      A, L : ADD A, 4 : LD L, A
@@ -292,13 +295,14 @@ CHECK_BULLET_HIT:
     LD      A, L : ADD A, 4 : LD L, A
     XOR     A : LD (HL), A
     POP     BC : POP HL
-    ; Score based on owner
+    ; Score based on owner and enemy type
     LD      A, B : OR A
+    LD      A, D            ; enemy type (LD keeps the flags)
     JR      NZ, .sc_p2
-    CALL    ADD_SCORE_P1
+    CALL    ADD_ENEMY_SCORE_P1
     RET
 .sc_p2:
-    CALL    ADD_SCORE_P2
+    CALL    ADD_ENEMY_SCORE_P2
     RET
 
 .enext:
