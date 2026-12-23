@@ -27,6 +27,8 @@
 ; type's chance is its weight divided by the sum of all weights, so the
 ; weights only matter relative to each other (with a total of 100 they read
 ; as percentages). Type n uses tiles PWR_TILE_BASE + 4n .. +4n+3.
+; The roll adapts (PWR_ADAPT): a shield, split laser or shoe that every
+; player still in the game (lives left) already has becomes a coin.
 ;   PWR_T_SHIELD  shield (below)
 ;   PWR_T_COIN    PWR_COIN_POINTS points for the player who picks it up
 ;   PWR_T_BOMB    destroys every enemy on the field (Wizard included, and
@@ -203,6 +205,35 @@ PWR_ROLL_TYPE:
     RET
 
 ; =============================================================================
+; PWR_ADAPT — a rolled shield, split laser or shoe that every player still in
+; the game (lives left) already has is turned into a coin. A breaking shield
+; doesn't count as having one, and a dead player waiting to respawn has
+; already lost theirs. Input/output: A = PWR_T_*.
+; =============================================================================
+PWR_ADAPT:
+    LD      C, A
+    ; HL = the type's P1 variable (the P2 one follows it), D = "has it" value
+    LD      HL, P1_SHIELD : LD D, SHIELD_ON
+    CP      PWR_T_SHIELD : JR Z, .check
+    LD      HL, P1_LASER : LD D, 1
+    CP      PWR_T_LASER : JR Z, .check
+    LD      HL, P1_SPEED : LD D, SHOE_SPEED
+    CP      PWR_T_SHOE : RET NZ                 ; coin, bomb: always as rolled
+.check:
+    LD      A, (P1_LIVES) : OR A : JR Z, .p2    ; P1 out of the game
+    LD      A, (HL) : CP D : JR NZ, .keep       ; P1 doesn't have it
+.p2:
+    INC     HL
+    LD      A, (P2_LIVES) : OR A : JR Z, .coin  ; P2 out (or single player)
+    LD      A, (HL) : CP D : JR NZ, .keep       ; P2 doesn't have it
+.coin:
+    LD      A, PWR_T_COIN
+    RET
+.keep:
+    LD      A, C
+    RET
+
+; =============================================================================
 ; UPDATE_POWERUPS — one logic tick: shield timers, spawning, pickup, expiry
 ; =============================================================================
 UPDATE_POWERUPS:
@@ -218,7 +249,7 @@ UPDATE_POWERUPS:
 .try_spawn:
     LD      A, (PWR_SHOWN) : OR A : RET NZ      ; old icon not erased yet
     CALL    PWR_PICK_SPOT : RET NZ              ; no spot this tick, try again next
-    CALL    PWR_ROLL_TYPE : LD (PWR_TYPE), A
+    CALL    PWR_ROLL_TYPE : CALL PWR_ADAPT : LD (PWR_TYPE), A
     LD      A, 1 : LD (PWR_ACTIVE), A
     LD      HL, PWR_LIFETIME : LD (PWR_TIMER), HL
     RET
