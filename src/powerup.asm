@@ -418,13 +418,18 @@ PWR_PICK_SPOT:
     ; Pixel coordinates: D = X, E = Y
     LD      E, B
     LD      A, C : ADD A, A : ADD A, A : ADD A, A : LD D, A
-    ; Not too close to either player
+    ; Not too close to either player still in the game (lives left; P2 has
+    ; none in single player, so its start spot doesn't block spots)
+    LD      A, (P1_LIVES) : OR A : JR Z, .p1_out
     LD      A, (P1_X) : LD B, A
     LD      A, (P1_Y) : LD C, A
     CALL    .near : JR Z, .fail_pop
+.p1_out:
+    LD      A, (P2_LIVES) : OR A : JR Z, .p2_out
     LD      A, (P2_X) : LD B, A
     LD      A, (P2_Y) : LD C, A
     CALL    .near : JR Z, .fail_pop
+.p2_out:
     ; Found
     LD      A, D : LD (PWR_X), A
     LD      A, E : LD (PWR_Y), A
@@ -438,7 +443,7 @@ PWR_PICK_SPOT:
     POP     HL
 .fail:
     POP     BC
-    DJNZ    .try
+    DEC     B : JP NZ, .try             ; (DJNZ doesn't reach)
     OR      1                           ; NZ = not found
     RET
 
