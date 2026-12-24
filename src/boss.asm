@@ -212,8 +212,8 @@ UPDATE_WIZARD:
 
 ; =============================================================================
 ; WIZARD_TRY_SHOOT — fires like the Robot (ROBOT_TRY_SHOOT, enemy_robot.asm), but into its own
-; WIZARD_BULLET slot (not shared with ENEMY_BULLETS). Target: P1 if
-; in line, otherwise P2.
+; WIZARD_BULLET slot (not shared with ENEMY_BULLETS). Target: either living
+; player in line ahead (PLAYER_AHEAD, enemy.asm).
 ; Input: IX = ENEMIES[0] (Wizard)
 ; =============================================================================
 WIZARD_TRY_SHOOT:
@@ -221,52 +221,14 @@ WIZARD_TRY_SHOOT:
 
     LD      A, (WIZARD_BULLET+3) : OR A : JR NZ, .done   ; already active
 
-    LD      A, (P1_DEAD_TMR) : OR A : JR NZ, .try_p2
-    LD      A, (P1_LIVES)    : OR A : JR Z, .try_p2
-    LD      A, (P1_X) : LD B, A : LD A, (P1_Y) : LD C, A
-    JR      .check
-.try_p2:
-    LD      A, (P2_DEAD_TMR) : OR A : JR NZ, .done
-    LD      A, (P2_LIVES)    : OR A : JR Z, .done
-    LD      A, (P2_X) : LD B, A : LD A, (P2_Y) : LD C, A
-
-.check:
-    ; Same row? |wizardY - targetY| < 4
-    LD      A, (IX+1) : SUB C
-    JP      P, .ry_ok
-    NEG
-.ry_ok:
-    CP      4 : JR C, .same_row
-
-    ; Same column? |wizardX - targetX| < 4
-    LD      A, (IX+0) : SUB B
-    JP      P, .cx_ok
-    NEG
-.cx_ok:
-    CP      4 : JR NC, .done        ; not in line
-
-    LD      A, C : CP (IX+1)
-    JR      NC, .col_down
-    LD      D, DIR_UP : JR .fire
-.col_down:
-    LD      D, DIR_DOWN : JR .fire
-
-.same_row:
-    LD      A, B : CP (IX+0)
-    JR      NC, .row_right
-    LD      D, DIR_LEFT : JR .fire
-.row_right:
-    LD      D, DIR_RIGHT
-
-.fire:
-    LD      A, (IX+2) : CP D : JR NZ, .done   ; only fire in the direction it's moving toward
+    CALL    PLAYER_AHEAD : JR NC, .done
     LD      B, WIZARD_SHOOT_COOLDOWN
     CALL    ENEMY_SHOOT_COOLDOWN_ONLY : JR NZ, .done  ; cooldown only, no roll (Z=fire)
 
     LD      HL, WIZARD_BULLET
     LD      A, (IX+0) : LD (HL), A : INC HL
     LD      A, (IX+1) : LD (HL), A : INC HL
-    LD      A, D : LD (HL), A : INC HL : LD (HL), 1
+    LD      A, (IX+2) : LD (HL), A : INC HL : LD (HL), 1
 
 .done:
     POP     HL : POP DE : POP BC
