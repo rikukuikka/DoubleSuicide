@@ -517,15 +517,15 @@ DRAW_POWERUP:
 DRAW_FLASH:
     LD      A, (FLASH_TIMER) : OR A : RET Z
     DEC     A : LD (FLASH_TIMER), A
-    CP      8 : JR NC, .red
+    CP      8 : JR NC, .white
     CP      5 : JR NC, .black
-    CP      2 : JR NC, .white
+    CP      2 : JR NC, .red
 .black:
     LD      A, BACKDROP_BLACK : JR .set         ; also the last frame (timer 0)
-.red:
-    LD      A, BACKDROP_FLASH_RED : JR .set
 .white:
-    LD      A, BACKDROP_FLASH_WHITE
+    LD      A, BACKDROP_FLASH_WHITE : JR .set
+.red:
+    LD      A, BACKDROP_FLASH_RED
 .set:
     OUT     (VDP_REG), A
     LD      A, 0x87 : OUT (VDP_REG), A          ; register 7
