@@ -86,7 +86,7 @@ P2_SPEED        EQU 0xC0C7      ;   (reset to SPEED where the death timer starts
 
 ; Bomb flash: frames, and the backdrop colors (VDP R#7; the floor's
 ; background color 0 is transparent and shows the backdrop)
-FLASH_FRAMES         EQU 12      ; red 4, black 3, white 3, then black (see DRAW_FLASH)
+FLASH_FRAMES         EQU 12      ; white 4, black 3, red 3, then black (see DRAW_FLASH)
 BACKDROP_BLACK       EQU 0x01
 BACKDROP_FLASH_RED   EQU 0x08    ; red
 BACKDROP_FLASH_WHITE EQU 0x0F    ; white
