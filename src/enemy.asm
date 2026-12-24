@@ -459,37 +459,116 @@ ENEMY_PORTAL_WRAP:
     RET
 
 ; =============================================================================
-; CHASER_TOWARD_PLAYER — returns A = direction toward a living player
+; GET_LIVE_P1 / GET_LIVE_P2 — position of a player enemies may target
+; Output: carry=1 → alive, B=X, C=Y. carry=0 → dead, respawning or out of
+;         lives (P2 has no lives in single-player mode), BC unchanged.
+; Clobbers: A
+; =============================================================================
+GET_LIVE_P1:
+    LD      A, (P1_DEAD_TMR) : OR A : RET NZ    ; OR A: carry=0
+    LD      A, (P1_LIVES)    : OR A : RET Z
+    LD      A, (P1_X) : LD B, A : LD A, (P1_Y) : LD C, A
+    SCF : RET
+GET_LIVE_P2:
+    LD      A, (P2_DEAD_TMR) : OR A : RET NZ
+    LD      A, (P2_LIVES)    : OR A : RET Z
+    LD      A, (P2_X) : LD B, A : LD A, (P2_Y) : LD C, A
+    SCF : RET
+
+; =============================================================================
+; NEAREST_PLAYER — the living player nearest to the enemy (|dx|+|dy|; P1 on a tie)
+; Input:  IX = enemy data
+; Output: carry=1 → B=X, C=Y of the player, carry=0 → no living players
+; Clobbers: A, D, E, HL
+; =============================================================================
+NEAREST_PLAYER:
+    CALL    GET_LIVE_P1 : JR NC, GET_LIVE_P2    ; P1 not alive: P2 or nobody
+    CALL    .dist : LD D, A         ; D = distance to P1
+    PUSH    BC
+    CALL    GET_LIVE_P2 : JR NC, .p1
+    CALL    .dist : CP D : JR NC, .p1
+    POP     HL                      ; P2 is nearer: drop P1's position
+    SCF : RET
+.p1:
+    POP     BC
+    SCF : RET
+; A = (|dx|+|dy|)/2 — halved so that the sum (max 240+152) fits in 8 bits.
+; Coordinates are unsigned and up to 240 apart, so the sign of a difference
+; is in the carry flag, not in the S flag.
+.dist:
+    LD      A, B : SUB (IX+0) : JR NC, .dxp
+    NEG
+.dxp:
+    LD      E, A
+    LD      A, C : SUB (IX+1) : JR NC, .dyp
+    NEG
+.dyp:
+    ADD     A, E : RRA              ; RRA takes in the 9th bit from carry
+    RET
+
+; =============================================================================
+; ON_MOVE_AXIS — is the point (B=X, C=Y) in line with the enemy (IX) along
+; its movement axis: same row (horizontal) or column (vertical), tolerance <4px?
+; Output: carry=1 → in line. Clobbers: A
+; =============================================================================
+ON_MOVE_AXIS:
+    LD      A, (IX+2) : AND 0x02 : JR NZ, .vert  ; 0=horizontal, 2=vertical
+    LD      A, (IX+1) : SUB C : JR .abs
+.vert:
+    LD      A, (IX+0) : SUB B
+.abs:
+    JR      NC, .pos
+    NEG
+.pos:
+    CP      4 : RET
+
+; =============================================================================
+; PLAYER_AHEAD — is either living player in line with the enemy, in the
+; direction it's moving toward? Firing condition of the Robot and the Wizard.
+; Input: IX = enemy data. Output: carry=1 → yes. Clobbers: A, BC
+; =============================================================================
+PLAYER_AHEAD:
+    CALL    GET_LIVE_P1 : JR NC, .p2
+    CALL    .ahead : RET C
+.p2:
+    CALL    GET_LIVE_P2 : RET NC
+.ahead:
+    CALL    ON_MOVE_AXIS : RET NC
+    LD      A, (IX+2)
+    CP      DIR_RIGHT : JR Z, .right
+    CP      DIR_LEFT  : JR Z, .left
+    CP      DIR_UP    : JR Z, .up
+    LD      A, C : CP (IX+1) : CCF : RET    ; DOWN:  player Y >= enemy Y
+.right:
+    LD      A, B : CP (IX+0) : CCF : RET    ; RIGHT: player X >= enemy X
+.left:
+    LD      A, B : CP (IX+0) : RET          ; LEFT:  player X < enemy X
+.up:
+    LD      A, C : CP (IX+1) : RET          ; UP:    player Y < enemy Y
+
+; =============================================================================
+; CHASER_TOWARD_PLAYER — returns A = direction toward the nearest living player
 ; Uses: B, C, D, E, H, L. Preserves: IX, the original D, E.
 ; =============================================================================
 CHASER_TOWARD_PLAYER:
     PUSH    DE
     PUSH    HL
 
-    LD      A, (P1_DEAD_TMR) : OR A : JR NZ, .ttp2
-    LD      A, (P1_LIVES)    : OR A : JR Z, .ttp2
-    LD      A, (P1_X) : LD B, A : LD A, (P1_Y) : LD C, A
-    JR      .ttp_got
-.ttp2:
-    LD      A, (P2_DEAD_TMR) : OR A : JR NZ, .ttp_nopl
-    LD      A, (P2_LIVES)    : OR A : JR Z, .ttp_nopl
-    LD      A, (P2_X) : LD B, A : LD A, (P2_Y) : LD C, A
-    JR      .ttp_got
-.ttp_nopl:
+    CALL    NEAREST_PLAYER : JR C, .ttp_got
     LD      A, (IX+2)   ; no living players: keep the current direction
     POP     HL : POP DE : RET
 
 .ttp_got:
     ; Compute |dx| and the horizontal preference
-    LD      A, B : SUB (IX+0)   ; dx = targetX - tankX (signed)
-    JP      P, .ttp_dxp
+    LD      A, B : SUB (IX+0)   ; dx = targetX - tankX (carry = negative)
+    JR      NC, .ttp_dxp
     NEG : LD H, A : LD D, DIR_LEFT  : JR .ttp_dxd
 .ttp_dxp:
     LD      H, A : LD D, DIR_RIGHT
 .ttp_dxd:
     ; Compute |dy| and the vertical preference
-    LD      A, C : SUB (IX+1)   ; dy = targetY - tankY (signed)
-    JP      P, .ttp_dyp
+    LD      A, C : SUB (IX+1)   ; dy = targetY - tankY (carry = negative)
+    JR      NC, .ttp_dyp
     NEG : LD E, A : LD L, DIR_UP   : JR .ttp_dyd
 .ttp_dyp:
     LD      E, A : LD L, DIR_DOWN

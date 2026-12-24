@@ -144,15 +144,14 @@ UPDATE_ROBOT:
 ; =============================================================================
 ; ROBOT_TRY_SHOOT — try to have a Robot fire at a player
 ; Input: IX = enemy data, A = enemy index (0-5)
-; Fires if the enemy is on the same row or column as the target (50% probability)
-; Odd index → P1, even → P2
+; Fires if either living player is in line in the direction the enemy is
+; moving toward (PLAYER_AHEAD, enemy.asm), 50% probability per roll
 ; =============================================================================
 ROBOT_TRY_SHOOT:
     PUSH    BC
     PUSH    DE
     PUSH    HL
 
-    LD      E, A                    ; E = enemy index
     ADD     A, A : ADD A, A         ; A = index * 4
     LD      HL, ENEMY_BULLETS
     ADD     A, L : LD L, A          ; HL = &ENEMY_BULLETS[index]
@@ -160,55 +159,13 @@ ROBOT_TRY_SHOOT:
 
     LD      A, (IY+3) : OR A : JR NZ, .done  ; already active → don't fire
 
-    ; Pick target: single-player always P1; two-player odd→P1, even→P2
-    LD      A, (GAME_MODE) : CP 2 : JR NZ, .target_p1
-    LD      A, E : AND 1 : JR Z, .pick_p2
-.target_p1:
-    LD      A, (P1_X) : LD B, A
-    LD      A, (P1_Y) : LD C, A
-    JR      .check
-.pick_p2:
-    LD      A, (P2_X) : LD B, A
-    LD      A, (P2_Y) : LD C, A
-
-.check:
-    ; Same row? |enemyY - targetY| < 4
-    LD      A, (IX+1) : SUB C
-    JP      P, .ry_ok
-    NEG
-.ry_ok:
-    CP      4 : JR C, .same_row
-
-    ; Same column? |enemyX - targetX| < 4
-    LD      A, (IX+0) : SUB B
-    JP      P, .cx_ok
-    NEG
-.cx_ok:
-    CP      4 : JR NC, .done        ; not in line
-
-    ; Same column: fire up or down
-    LD      A, C : CP (IX+1)
-    JR      NC, .col_down
-    LD      D, DIR_UP : JR .fire
-.col_down:
-    LD      D, DIR_DOWN : JR .fire
-
-.same_row:
-    ; Same row: fire left or right
-    LD      A, B : CP (IX+0)
-    JR      NC, .row_right
-    LD      D, DIR_LEFT : JR .fire
-.row_right:
-    LD      D, DIR_RIGHT
-
-.fire:
-    LD      A, (IX+2) : CP D : JR NZ, .done  ; only fire in the direction it's moving toward
+    CALL    PLAYER_AHEAD : JR NC, .done
     LD      B, ENEMY_SHOOT_COOLDOWN
     CALL    ENEMY_SHOOT_ROLL : JR NZ, .done  ; cooldown+50% (Z=fire)
 
     LD      A, (IX+0) : LD (IY+0), A       ; X
     LD      A, (IX+1) : LD (IY+1), A       ; Y
-    LD      A, D        : LD (IY+2), A      ; direction
+    LD      A, (IX+2) : LD (IY+2), A       ; direction
     LD      (IY+3), 1                        ; active
 
 .done:

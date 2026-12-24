@@ -67,7 +67,8 @@ UPDATE_TANK:
     JP      TANK_TRY_SHOOT
 
 ; =============================================================================
-; TANK_TRY_SHOOT — fires in both directions when on the same row/column
+; TANK_TRY_SHOOT — fires in both directions when either living player is on
+; the same row/column along the tank's movement axis (ON_MOVE_AXIS, enemy.asm)
 ; Input: IX = tank data
 ; =============================================================================
 TANK_TRY_SHOOT:
@@ -75,41 +76,16 @@ TANK_TRY_SHOOT:
     PUSH    DE
     PUSH    HL
 
-    ; Find a living player (B=X, C=Y)
-    LD      A, (P1_DEAD_TMR) : OR A : JR NZ, .tts_p2
-    LD      A, (P1_LIVES)    : OR A : JR Z,  .tts_p2
-    LD      A, (P1_X) : LD B, A : LD A, (P1_Y) : LD C, A
-    JR      .tts_chk
+    CALL    GET_LIVE_P1 : JR NC, .tts_p2
+    CALL    ON_MOVE_AXIS : JR C, .tts_roll
 .tts_p2:
-    LD      A, (P2_DEAD_TMR) : OR A : JR NZ, .tts_done
-    LD      A, (P2_LIVES)    : OR A : JR Z,  .tts_done
-    LD      A, (P2_X) : LD B, A : LD A, (P2_Y) : LD C, A
-
-.tts_chk:
-    ; Firing axis = the tank's movement axis (not the player's position)
-    LD      A, (IX+2) : AND 0x02   ; 0=horizontal, 2=vertical
-    JR      NZ, .tts_vert_axis
-
-    ; Horizontal axis (RIGHT/LEFT): fire only if on the same row
-    LD      A, (IX+1) : SUB C
-    JP      P, .tts_ry
-    NEG
-.tts_ry:
-    CP      4 : JR NC, .tts_done
+    CALL    GET_LIVE_P2 : JR NC, .tts_done
+    CALL    ON_MOVE_AXIS : JR NC, .tts_done
+.tts_roll:
     LD      B, ENEMY_SHOOT_COOLDOWN
     CALL    ENEMY_SHOOT_ROLL : JR NZ, .tts_done  ; cooldown+50% (Z=fire)
     LD      E, DIR_LEFT : LD D, DIR_RIGHT
-    JR      .tts_fire
-
-.tts_vert_axis:
-    ; Vertical axis (UP/DOWN): fire only if in the same column
-    LD      A, (IX+0) : SUB B
-    JP      P, .tts_cx
-    NEG
-.tts_cx:
-    CP      4 : JR NC, .tts_done
-    LD      B, ENEMY_SHOOT_COOLDOWN
-    CALL    ENEMY_SHOOT_ROLL : JR NZ, .tts_done  ; cooldown+50% (Z=fire)
+    LD      A, (IX+2) : AND 0x02 : JR Z, .tts_fire
     LD      E, DIR_UP : LD D, DIR_DOWN
 
 .tts_fire:
