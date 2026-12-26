@@ -198,6 +198,22 @@ To make a drawing a new power-up type, add it to `PWR_TYPE_TABLE` in
 `powerup.asm` with a weight (it gets the next four tiles), give it the next
 `PWR_T_*` number and add its effect to `PWR_APPLY`.
 
+## Maze editor
+
+`tools/maze_editor.html` is a standalone editor for 32x21 maze layouts: open the
+file in a browser, nothing to install. It handles wall/floor geometry only.
+
+- The left mouse button uses the active tool, the right button always erases to
+  floor. With symmetry on, everything painted (fill included) is mirrored too.
+- **Save JSON** / **Open JSON** keep the editable project; `Ctrl+S` saves it.
+  Exporting assembly does not count as saving.
+- **Export ASM** / **Copy ASM** produce 21 `DB` rows in the format of `MAZE` in
+  `maze.asm`. The label follows the level name (`MAZE_LEVEL_01`) and can be
+  overridden; to try a layout in the game, use the label `MAZE` and replace the
+  table in `maze.asm` with it, as the game has only one maze for now.
+- Validation warns when floor areas are not connected and tints them on the map.
+  It looks at the grid only: portals are not treated as connections.
+
 ## Technical details
 
 ### Sprite pattern layout (VRAM 0x3800+)

@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Double Suicide – Maze Editor</title>
+<!--
+  Standalone maze editor for Double Suicide. Open this file in a browser;
+  there is nothing to build or install.
+  Edits a 32 x 21 map of 0 (floor) and 1 (wall), the format of MAZE in
+  src/maze.asm. See "Maze editor" in README.md.
+-->
+<style>
+:root {
+  --bg: #14161c;
+  --panel: #1d2029;
+  --raised: #2a2e3a;
+  --line: #3a3f4e;
+  --text: #e6e8ee;
+  --muted: #a3a9b8;
+  --accent: #f0c24b;
+  --ok: #7fd08a;
+  --warn: #f0c24b;
+  --error: #ff8a80;
+  --mono: ui-monospace, Consolas, Menlo, "DejaVu Sans Mono", monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; height: 100vh; height: 100dvh;
+  display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 290px;
+  background: var(--bg); color: var(--text);
+  font: 14px/1.4 system-ui, "Segoe UI", sans-serif;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button {
+  background: var(--raised); border: 1px solid var(--line); border-radius: 4px;
+  padding: 5px 10px; min-height: 32px; cursor: pointer; white-space: nowrap;
+}
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: .45; cursor: default; }
+button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #17140a; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+kbd { font: 11px var(--mono); opacity: .75; margin-left: 4px; }
+
+#toolbar {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center;
+  padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line);
+}
+.group { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.group > span { color: var(--muted); margin-right: 4px; }
+
+#stage { min-width: 0; min-height: 0; padding: 12px; display: grid; }
+#fit { min-width: 0; min-height: 0; overflow: hidden; display: grid; place-items: center; }
+#maze { display: block; touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+
+#side { overflow-y: auto; padding: 12px; background: var(--panel); border-left: 1px solid var(--line); }
+#side section + section { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+h2 { font-size: 14px; margin: 0 0 8px; }
+label.field { display: block; margin-bottom: 8px; color: var(--muted); }
+label.field input {
+  display: block; width: 100%; margin-top: 3px; padding: 5px 8px;
+  background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px;
+}
+#label { font-family: var(--mono); }
+input[aria-invalid="true"] { border-color: var(--error) !important; }
+.note { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+.note.error { color: var(--error); }
+#asmPreview {
+  width: 100%; height: 110px; resize: vertical; white-space: pre; overflow: auto;
+  font: 11px/1.4 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 4px;
+}
+#checks, #regions { list-style: none; margin: 0; padding: 0; }
+#checks li { padding: 2px 0 2px 22px; position: relative; }
+#checks li::before { position: absolute; left: 2px; font-weight: bold; }
+#checks .ok::before { content: "✓"; color: var(--ok); }
+#checks .warn::before { content: "!"; color: var(--warn); }
+#checks .error::before { content: "✕"; color: var(--error); }
+#regionBox { margin-top: 8px; }
+#regions { margin-top: 6px; font-size: 13px; }
+#regions li { display: flex; align-items: center; gap: 8px; padding: 1px 0; }
+.swatch { width: 14px; height: 14px; border: 1px solid var(--muted); flex: none; }
+
+#status {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 24px; padding: 6px 12px;
+  background: var(--panel); border-top: 1px solid var(--line); font-size: 13px;
+}
+#stTool { min-width: 9em; }
+#stCell { min-width: 19em; font-family: var(--mono); }
+#message { flex: 1; text-align: right; }
+#message.ok { color: var(--ok); }
+#message.error { color: var(--error); }
+
+@media (max-width: 800px) {
+  body { height: auto; grid-template: auto 66vw auto auto / minmax(0, 1fr); }
+  #side { border-left: 0; border-top: 1px solid var(--line); }
+  #status { position: sticky; bottom: 0; }
+}
+</style>
+</head>
+<body>
+
+<header id="toolbar">
+  <div class="group" role="group" aria-label="Tool">
+    <button data-tool="wall">Wall<kbd>W</kbd></button>
+    <button data-tool="floor">Floor<kbd>F</kbd></button>
+    <button data-tool="pick">Eyedropper<kbd>I</kbd></button>
+    <button data-tool="fill">Fill with <span id="fillValue"></span></button>
+  </div>
+  <div class="group" role="group" aria-label="Symmetry">
+    <span>Symmetry</span>
+    <button data-sym="none">None</button>
+    <button data-sym="horizontal" title="Mirror left and right">Horizontal ↔</button>
+    <button data-sym="vertical" title="Mirror top and bottom">Vertical ↕</button>
+    <button data-sym="both" title="Mirror on both axes">Both axes</button>
+  </div>
+  <div class="group">
+    <button id="undo" title="Ctrl+Z">Undo</button>
+    <button id="redo" title="Ctrl+Y or Ctrl+Shift+Z">Redo</button>
+  </div>
+  <div class="group">
+    <button id="clear">Clear map</button>
+    <button id="solid">Fill map with walls</button>
+  </div>
+</header>
+
+<main id="stage"><div id="fit">
+  <canvas id="maze" aria-label="Maze grid, 32 columns by 21 rows"></canvas>
+</div></main>
+
+<aside id="side">
+  <section>
+    <h2>Level</h2>
+    <label class="field">Level name
+      <input id="name" type="text" value="Level 01" autocomplete="off" spellcheck="false">
+    </label>
+    <div class="group">
+      <button id="saveJson" title="Ctrl+S">Save JSON</button>
+      <button id="openJson">Open JSON…</button>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+    </div>
+  </section>
+  <section>
+    <h2>Validation</h2>
+    <ul id="checks"></ul>
+    <div id="regionBox" hidden>
+      <label><input id="showRegions" type="checkbox" checked> Highlight separate regions</label>
+      <ul id="regions"></ul>
+    </div>
+  </section>
+  <section>
+    <h2>Assembly</h2>
+    <label class="field">Label
+      <input id="label" type="text" autocomplete="off" spellcheck="false" aria-describedby="labelNote">
+    </label>
+    <p class="note" id="labelNote"></p>
+    <div class="group" style="margin-bottom:8px">
+      <button id="exportAsm">Export ASM</button>
+      <button id="copyAsm">Copy ASM</button>
+    </div>
+    <textarea id="asmPreview" readonly aria-label="Generated assembly"></textarea>
+  </section>
+</aside>
+
+<footer id="status">
+  <span id="stTool"></span>
+  <span id="stCell"></span>
+  <span id="message" role="status">Left button paints, right button erases to floor.</span>
+</footer>
+
+<script>
+"use strict";
+
+// ---------------------------------------------------------------------------
+// Map data: pure functions, no DOM
+// ---------------------------------------------------------------------------
+const WIDTH = 32, HEIGHT = 21, FLOOR = 0, WALL = 1;
+const DEFAULT_NAME = "Level 01";
+
+const makeCells = value => Array.from({ length: HEIGHT }, () => Array(WIDTH).fill(value));
+const cloneCells = cells => cells.map(row => row.slice());
+const sameCells = (a, b) => a.every((row, y) => row.every((v, x) => v === b[y][x]));
+const inside = (x, y) => x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT;
+
+// Returns an error text, or null when cells is a valid 32 x 21 map.
+function cellsError(cells) {
+  if (!Array.isArray(cells)) return '"cells" must be an array of rows.';
+  if (cells.length !== HEIGHT) return `Expected ${HEIGHT} rows, found ${cells.length}.`;
+  for (let y = 0; y < HEIGHT; y++) {
+    const row = cells[y];
+    if (!Array.isArray(row)) return `Row ${y} is not an array.`;
+    if (row.length !== WIDTH) return `Row ${y} must have ${WIDTH} cells, found ${row.length}.`;
+    for (let x = 0; x < WIDTH; x++) {
+      if (row[x] !== FLOOR && row[x] !== WALL)
+        return `Column ${x}, row ${y} must be 0 or 1, found ${JSON.stringify(row[x])}.`;
+    }
+  }
+  return null;
+}
+
+// The cell itself plus its mirror images, without duplicates.
+// Row 10 is the middle row, so it is its own vertical mirror image.
+function mirrored(x, y, symmetry) {
+  const xs = [x], ys = [y];
+  if (symmetry === "horizontal" || symmetry === "both") xs.push(WIDTH - 1 - x);
+  if ((symmetry === "vertical" || symmetry === "both") && HEIGHT - 1 - y !== y) ys.push(HEIGHT - 1 - y);
+  return ys.flatMap(my => xs.map(mx => [mx, my]));
+}
+
+function paint(cells, x, y, value, symmetry) {
+  for (const [mx, my] of mirrored(x, y, symmetry)) cells[my][mx] = value;
+}
+
+// All cells connected to (x, y) by edges that have the same value.
+function connectedArea(cells, x, y) {
+  const value = cells[y][x];
+  const seen = makeCells(false);
+  const area = [[x, y]];
+  seen[y][x] = true;
+  for (let i = 0; i < area.length; i++) {
+    const [cx, cy] = area[i];
+    for (const [nx, ny] of [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]]) {
+      if (inside(nx, ny) && !seen[ny][nx] && cells[ny][nx] === value) {
+        seen[ny][nx] = true;
+        area.push([nx, ny]);
+      }
+    }
+  }
+  return area;
+}
+
+// The area is found before anything is painted, so mirroring cannot change it.
+function floodFill(cells, x, y, value, symmetry) {
+  for (const [cx, cy] of connectedArea(cells, x, y)) paint(cells, cx, cy, value, symmetry);
+}
+
+// Connected floor areas, largest first. Each is a list of [x, y].
+function floorRegions(cells) {
+  const done = makeCells(false), regions = [];
+  for (let y = 0; y < HEIGHT; y++) {
+    for (let x = 0; x < WIDTH; x++) {
+      if (cells[y][x] !== FLOOR || done[y][x]) continue;
+      const area = connectedArea(cells, x, y);
+      for (const [cx, cy] of area) done[cy][cx] = true;
+      regions.push(area);
+    }
+  }
+  return regions.sort((a, b) => b.length - a.length);
+}
+
+// Cells on the line between two cells, so that fast drags leave no gaps.
+function lineCells(x0, y0, x1, y1) {
+  const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)), out = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = steps ? i / steps : 0;
+    out.push([Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t)]);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// File formats: pure functions, no DOM
+// ---------------------------------------------------------------------------
+const oneLine = text => text.replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, " ").trim();
+
+// "Level 01" -> "Level_01"; accents are dropped (ä -> a).
+const slug = name => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  .replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "UNNAMED";
+
+const autoLabel = name => "MAZE_" + slug(name).toUpperCase();
+const validLabel = label => /^[A-Za-z_][A-Za-z0-9_]*$/.test(label);
+
+function toJson(name, cells) {
+  const rows = cells.map(row => "    [" + row.join(",") + "]").join(",\n");
+  return `{\n  "name": ${JSON.stringify(name)},\n  "width": ${WIDTH},\n  "height": ${HEIGHT},\n` +
+         `  "cells": [\n${rows}\n  ]\n}\n`;
+}
+
+// Returns { name, cells }; throws an Error with a readable message if invalid.
+function parseProject(text) {
+  let data;
+  try { data = JSON.parse(text.replace(/^\ufeff/, "")); }
+  catch (e) { throw new Error("The file is not valid JSON."); }
+  if (data === null || typeof data !== "object" || Array.isArray(data))
+    throw new Error("The file is not a maze project.");
+  if (data.width !== WIDTH) throw new Error(`Width must be ${WIDTH}, found ${JSON.stringify(data.width)}.`);
+  if (data.height !== HEIGHT) throw new Error(`Height must be ${HEIGHT}, found ${JSON.stringify(data.height)}.`);
+  const error = cellsError(data.cells);
+  if (error) throw new Error(error);
+  if (data.name !== undefined && typeof data.name !== "string") throw new Error('"name" must be text.');
+  return { name: oneLine(data.name ?? DEFAULT_NAME), cells: cloneCells(data.cells) };
+}
+
+function toAsm(name, label, cells) {
+  const error = cellsError(cells);
+  if (error) throw new Error(error);
+  return `; ${oneLine(name) || "Unnamed level"}\n${label}:\n` +
+         cells.map(row => "    DB " + row.join(",") + "\n").join("");
+}
+
+// ---------------------------------------------------------------------------
+// Editor state and history
+// ---------------------------------------------------------------------------
+const $ = id => document.getElementById(id);
+
+let cells = makeCells(FLOOR);
+let undoStack = [], redoStack = [];   // snapshots of cells
+let tool = "wall";                    // wall, floor, pick, fill
+let value = WALL;                     // what Fill paints: the last value chosen
+let symmetry = "none";
+let customLabel = null;               // null: label follows the level name
+let hover = null, selected = null;    // [x, y]
+let stroke = null;                    // { id, value, last, before } while dragging
+let savedState = "";                  // toJson() at the last save or load
+
+const projectState = () => toJson($("name").value, cells);
+const isDirty = () => projectState() !== savedState;
+const currentLabel = () => customLabel ?? autoLabel($("name").value);
+
+// Records one undo step if cells differ from the snapshot taken before editing.
+function commit(before) {
+  if (sameCells(before, cells)) return;
+  undoStack.push(before);
+  redoStack = [];
+  refresh();
+}
+
+function edit(change) {
+  finishStroke();
+  const before = cloneCells(cells);
+  change();
+  commit(before);
+}
+
+function stepHistory(from, to) {
+  finishStroke();
+  if (!from.length) return;
+  to.push(cells);
+  cells = from.pop();
+  refresh();
+}
+const undo = () => stepHistory(undoStack, redoStack);
+const redo = () => stepHistory(redoStack, undoStack);
+
+function setTool(next) {
+  tool = next;
+  if (next === "wall") value = WALL;
+  if (next === "floor") value = FLOOR;
+  refresh();
+}
+
+function fillMap(newValue, question) {
+  finishStroke();
+  if (cells.every(row => row.every(v => v === newValue)))
+    return say(`The map is already all ${newValue ? "wall" : "floor"}.`);
+  if (!confirm(question)) return;
+  edit(() => { cells = makeCells(newValue); });
+  say("Done. Undo brings the previous map back.", "ok");
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+const canvas = $("maze"), ctx = canvas.getContext("2d");
+const COLORS = { wall: "#3d46b8", floor: "#0b0c11", grid: "rgba(255,255,255,.17)", axis: "rgba(240,194,75,.75)" };
+const REGION_COLORS = ["#a8452f", "#2f7f52", "#8b3f8f", "#8a6d1f", "#247b8c", "#7a4a2a"];
+let cellSize = 20;                    // CSS pixels
+let regions = [];
+
+function resizeCanvas() {
+  const box = $("fit").getBoundingClientRect();
+  cellSize = Math.max(8, Math.floor(Math.min((box.width - 1) / WIDTH, (box.height - 1) / HEIGHT)));
+  const w = cellSize * WIDTH + 1, h = cellSize * HEIGHT + 1, ratio = window.devicePixelRatio || 1;
+  canvas.width = Math.round(w * ratio);
+  canvas.height = Math.round(h * ratio);
+  canvas.style.width = w + "px";
+  canvas.style.height = h + "px";
+  ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
+  draw();
+}
+
+function draw() {
+  const s = cellSize, w = s * WIDTH, h = s * HEIGHT;
+  for (let y = 0; y < HEIGHT; y++) {
+    for (let x = 0; x < WIDTH; x++) {
+      ctx.fillStyle = cells[y][x] === WALL ? COLORS.wall : COLORS.floor;
+      ctx.fillRect(x * s, y * s, s + 1, s + 1);
+    }
+  }
+
+  // The largest region keeps the floor color, the others are tinted and numbered.
+  if ($("showRegions").checked && !stroke) {
+    ctx.font = `bold ${Math.round(s * .6)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    regions.slice(1).forEach((area, i) => {
+      ctx.fillStyle = REGION_COLORS[i % REGION_COLORS.length];
+      for (const [x, y] of area) ctx.fillRect(x * s, y * s, s + 1, s + 1);
+      ctx.fillStyle = "#fff";
+      ctx.fillText(i + 2, (area[0][0] + .5) * s + .5, (area[0][1] + .5) * s + .5, s - 2);
+    });
+  }
+
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = COLORS.grid;
+  ctx.beginPath();
+  for (let x = 0; x <= WIDTH; x++) { ctx.moveTo(x * s + .5, 0); ctx.lineTo(x * s + .5, h + 1); }
+  for (let y = 0; y <= HEIGHT; y++) { ctx.moveTo(0, y * s + .5); ctx.lineTo(w + 1, y * s + .5); }
+  ctx.stroke();
+
+  ctx.strokeStyle = COLORS.axis;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  if (symmetry === "horizontal" || symmetry === "both") { ctx.moveTo(w / 2 + .5, 0); ctx.lineTo(w / 2 + .5, h); }
+  if (symmetry === "vertical" || symmetry === "both") { ctx.moveTo(0, h / 2 + .5); ctx.lineTo(w, h / 2 + .5); }
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const outline = ([x, y], color, width) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.strokeRect(x * s + 1.5, y * s + 1.5, s - 2, s - 2);
+  };
+  if (selected) outline(selected, "#f0c24b", 2);
+  if (hover) {
+    if (tool !== "pick") for (const cell of mirrored(...hover, symmetry).slice(1)) outline(cell, "rgba(255,255,255,.6)", 1);
+    outline(hover, "#fff", 2);
+  }
+}
+
+function addItem(list, text, className) {
+  const li = document.createElement("li");
+  li.textContent = text;
+  if (className) li.className = className;
+  list.append(li);
+  return li;
+}
+
+function renderValidation() {
+  const walls = cells.flat().filter(v => v === WALL).length, floors = WIDTH * HEIGHT - walls;
+  const list = $("checks"), sizeError = cellsError(cells);
+  list.replaceChildren();
+  addItem(list, sizeError || `Size is ${WIDTH} × ${HEIGHT}`, sizeError ? "error" : "ok");
+  addItem(list, floors ? `${floors} floor cells` : "No floor cells: the map is completely solid", floors ? "ok" : "error");
+  addItem(list, walls ? `${walls} wall cells` : "No wall cells: the map is completely empty", walls ? "ok" : "error");
+  if (regions.length === 1) addItem(list, "All floor cells are connected", "ok");
+  if (regions.length > 1) addItem(list, `Floor is split into ${regions.length} disconnected regions`, "warn");
+
+  $("regionBox").hidden = regions.length < 2;
+  const box = $("regions"), SHOWN = 12;
+  box.replaceChildren();
+  regions.slice(0, SHOWN).forEach((area, i) => {
+    const cellsText = area.length === 1 ? "1 cell" : `${area.length} cells`;
+    const li = addItem(box, `${i + 1}: ${cellsText}, from column ${area[0][0]}, row ${area[0][1]}`);
+    const swatch = document.createElement("span");
+    swatch.className = "swatch";
+    swatch.style.background = i ? REGION_COLORS[(i - 1) % REGION_COLORS.length] : COLORS.floor;
+    li.prepend(swatch);
+  });
+  if (regions.length > SHOWN) addItem(box, `and ${regions.length - SHOWN} more, numbered on the map`);
+}
+
+function renderExport() {
+  const label = currentLabel(), ok = validLabel(label), input = $("label"), note = $("labelNote");
+  if (input.value !== label) input.value = label;
+  input.setAttribute("aria-invalid", String(!ok));
+  note.className = ok ? "note" : "note error";
+  note.textContent = !ok ? "Use letters, digits and _ only, and do not start with a digit."
+    : customLabel === null ? "Made from the level name. Type here to change it."
+    : "Custom label. Empty the field to follow the level name again.";
+  $("exportAsm").disabled = $("copyAsm").disabled = !ok;
+  $("asmPreview").value = ok ? toAsm($("name").value, label, cells) : "";
+}
+
+function renderStatus() {
+  const names = { wall: "Wall", floor: "Floor", pick: "Eyedropper", fill: "Fill" };
+  $("stTool").textContent = "Tool: " + names[tool];
+  const at = hover || selected;
+  $("stCell").textContent = at
+    ? `Column ${at[0]}, row ${at[1]}: ${cells[at[1]][at[0]] === WALL ? "1 wall" : "0 floor"}`
+    : "Column –, row –";
+}
+
+// Redraws everything that depends on the state.
+function refresh() {
+  regions = floorRegions(cells);
+  for (const b of document.querySelectorAll("[data-tool]")) b.setAttribute("aria-pressed", String(b.dataset.tool === tool));
+  for (const b of document.querySelectorAll("[data-sym]")) b.setAttribute("aria-pressed", String(b.dataset.sym === symmetry));
+  $("fillValue").textContent = value === WALL ? "wall" : "floor";
+  $("undo").disabled = !undoStack.length;
+  $("redo").disabled = !redoStack.length;
+  document.title = (isDirty() ? "* " : "") + ($("name").value || "Unnamed") + " – Double Suicide Maze Editor";
+  renderValidation();
+  renderExport();
+  renderStatus();
+  draw();
+}
+
+function say(text, kind = "") {
+  $("message").textContent = text;
+  $("message").className = kind;
+}
+
+// ---------------------------------------------------------------------------
+// Pointer: left button uses the tool, right button always erases to floor
+// ---------------------------------------------------------------------------
+function cellAt(event) {
+  const box = canvas.getBoundingClientRect();
+  return [Math.floor((event.clientX - box.left) / cellSize), Math.floor((event.clientY - box.top) / cellSize)];
+}
+
+function strokeTo(x, y) {
+  for (const [cx, cy] of lineCells(...stroke.last, x, y)) {
+    if (!inside(cx, cy)) continue;
+    paint(cells, cx, cy, stroke.value, symmetry);
+    selected = [cx, cy];
+  }
+  stroke.last = [x, y];
+}
+
+// One drag is one undo step.
+function finishStroke() {
+  if (!stroke) return;
+  const before = stroke.before;
+  stroke = null;
+  commit(before);
+  draw();
+}
+
+canvas.addEventListener("pointerdown", event => {
+  const [x, y] = cellAt(event), erase = event.button === 2;
+  if (stroke || !inside(x, y) || (event.button !== 0 && !erase)) return;
+  event.preventDefault();
+  if (document.activeElement) document.activeElement.blur();   // so that shortcuts work after typing
+  hover = selected = [x, y];
+  if (!erase && tool === "pick") {
+    setTool(cells[y][x] === WALL ? "wall" : "floor");
+    say(`Picked ${value === WALL ? "wall" : "floor"}.`);
+  } else if (!erase && tool === "fill") {
+    edit(() => floodFill(cells, x, y, value, symmetry));
+  } else {
+    canvas.setPointerCapture(event.pointerId);
+    stroke = { id: event.pointerId, value: erase ? FLOOR : value, last: [x, y], before: cloneCells(cells) };
+    strokeTo(x, y);
+  }
+  renderStatus();
+  draw();
+});
+
+canvas.addEventListener("pointermove", event => {
+  if (stroke && event.pointerId !== stroke.id) return;
+  const [x, y] = cellAt(event);
+  hover = inside(x, y) ? [x, y] : null;
+  if (stroke) strokeTo(x, y);
+  renderStatus();
+  draw();
+});
+
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+  canvas.addEventListener(type, event => { if (stroke && event.pointerId === stroke.id) finishStroke(); });
+
+canvas.addEventListener("pointerleave", () => { hover = null; renderStatus(); draw(); });
+canvas.addEventListener("contextmenu", event => event.preventDefault());
+
+// ---------------------------------------------------------------------------
+// Files and clipboard
+// ---------------------------------------------------------------------------
+function download(filename, text) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
+
+function saveJson() {
+  finishStroke();
+  const filename = slug($("name").value).toLowerCase() + ".json";
+  savedState = projectState();
+  download(filename, savedState);
+  refresh();
+  say(`Saved ${filename} to your downloads.`, "ok");
+}
+
+async function openJson(file) {
+  let project;
+  try {
+    project = parseProject(await file.text());
+  } catch (e) {
+    return say(`Could not open ${file.name}. ${e.message} The current map was not changed.`, "error");
+  }
+  finishStroke();
+  if (isDirty() && !confirm("The current map has unsaved changes. Replace it?")) return say("Open cancelled.");
+  cells = project.cells;
+  $("name").value = project.name;
+  customLabel = null;
+  undoStack = [];
+  redoStack = [];
+  selected = null;
+  savedState = projectState();
+  refresh();
+  say(`Opened ${file.name}.`, "ok");
+}
+
+const currentAsm = () => toAsm($("name").value, currentLabel(), cells);
+
+function exportAsm() {
+  finishStroke();
+  const filename = currentLabel().toLowerCase() + ".asm";
+  download(filename, currentAsm());
+  say(`Exported ${filename} to your downloads.`, "ok");
+}
+
+async function copyAsm() {
+  finishStroke();
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(currentAsm());
+    copied = true;
+  } catch (e) {               // no clipboard access: copy from the preview instead
+    $("asmPreview").select();
+    copied = document.execCommand("copy");
+  }
+  if (copied) say(`Copied ${currentLabel()} to the clipboard.`, "ok");
+  else say("The browser blocked copying. The assembly text is selected: press Ctrl+C.", "error");
+}
+
+// ---------------------------------------------------------------------------
+// Controls and keyboard
+// ---------------------------------------------------------------------------
+for (const b of document.querySelectorAll("[data-tool]")) b.onclick = () => setTool(b.dataset.tool);
+for (const b of document.querySelectorAll("[data-sym]")) b.onclick = () => { symmetry = b.dataset.sym; refresh(); };
+$("undo").onclick = undo;
+$("redo").onclick = redo;
+$("clear").onclick = () => fillMap(FLOOR, "Clear the whole map to floor?");
+$("solid").onclick = () => fillMap(WALL, "Fill the whole map with walls?");
+$("saveJson").onclick = saveJson;
+$("openJson").onclick = () => $("file").click();
+$("file").onchange = () => {
+  const file = $("file").files[0];
+  if (file) openJson(file).finally(() => { $("file").value = ""; });   // allow opening the same file again
+};
+$("exportAsm").onclick = exportAsm;
+$("copyAsm").onclick = copyAsm;
+$("name").oninput = refresh;
+$("label").oninput = () => { customLabel = $("label").value; renderExport(); };
+$("label").onchange = () => { if (!customLabel) customLabel = null; renderExport(); };
+$("showRegions").onchange = draw;
+
+document.addEventListener("keydown", event => {
+  if (event.altKey) return;
+  const key = event.key.toLowerCase();
+  const typing = event.target.matches("input[type=text], textarea");
+  if (event.ctrlKey || event.metaKey) {
+    if (key === "s") { event.preventDefault(); if (!event.repeat) saveJson(); }
+    else if (typing) return;              // text fields keep their own undo
+    else if (key === "z") { event.preventDefault(); event.shiftKey ? redo() : undo(); }
+    else if (key === "y") { event.preventDefault(); redo(); }
+    return;
+  }
+  const next = { w: "wall", f: "floor", i: "pick" }[key];
+  if (next && !typing) setTool(next);
+});
+
+window.addEventListener("beforeunload", event => {
+  if (isDirty()) { event.preventDefault(); event.returnValue = ""; }
+});
+
+new ResizeObserver(resizeCanvas).observe($("fit"));
+$("name").value = DEFAULT_NAME;           // browsers may restore old field values on reload
+savedState = projectState();
+refresh();
+</script>
+</body>
+</html>
